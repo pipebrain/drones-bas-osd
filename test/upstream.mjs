@@ -3,15 +3,16 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 
 const extension = resolve('dist/drones-bas-osd');
+const launch = process.env.FLIGHT_URL;
 const context = await chromium.launchPersistentContext('', {
   channel: 'chromium', executablePath: process.env.CHROMIUM_PATH || undefined,
   headless: true, viewport: { width: 1200, height: 800 },
-  args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension]
+  args: launch ? ['--disable-extensions'] : ['--disable-extensions-except=' + extension, '--load-extension=' + extension]
 });
 const page = await context.newPage();
 const readout = page.locator('#drones-bas-osd');
 try {
-  await page.goto('https://gsfpv.flyreelstudio.eu/en/fly/?scene=39e63ce9&nowarn=1&set.input.howToFly=false', {waitUntil: 'domcontentloaded'});
+  await page.goto(launch || 'https://gsfpv.flyreelstudio.eu/en/fly/?scene=39e63ce9&nowarn=1&set.input.howToFly=false', {waitUntil: 'domcontentloaded'});
   const keyboard = page.locator('[data-action=radio-keyboard]');
   await keyboard.waitFor({ timeout: 120000 });
   await keyboard.click();

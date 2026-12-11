@@ -1,0 +1,49 @@
+name: Publish stock flight with OSD
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: AndriiShramko/ShramkoGSFPV
+          ref: 2c38ba59ee416c74f4e39e6b293d03721a937e9b
+          path: stock
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: stock/package.json
+      - run: npm ci && npm test && npm run build:extension
+      - run: pnpm install --frozen-lockfile --filter @gsfpv/fly...
+        working-directory: stock
+      - run: pnpm --dir apps/fly build --base /drones-bas-osd/fly/ --outDir ../../dist-stock
+        working-directory: stock
+      - run: node publish-flight.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4

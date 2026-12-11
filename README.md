@@ -2,7 +2,11 @@
 
 A transparent, standalone browser OSD. [Open the animated preview](https://pipebrain.github.io/drones-bas-osd/). The example uses synthetic battery, mode, throttle and elapsed time on a 30 × 16 grid. It renders in its own canvas and can be used as a transparent browser source.
 
-## Try the overlay on the original simulator
+## Fly with the overlay
+
+[Launch the stock simulator with the OSD](https://pipebrain.github.io/drones-bas-osd/fly/?scene=39e63ce9&nowarn=1&set.input.howToFly=false) and choose Keyboard or your controller. GitHub Actions builds [ShramkoGSFPV at the pinned revision](https://github.com/AndriiShramko/ShramkoGSFPV/tree/2c38ba59ee416c74f4e39e6b293d03721a937e9b) from source and adds the OSD script to the published HTML. Both scripts run in the same document. Stock flight loads the scan from its usual CDN. Upstream server-backed services are outside this static flight preview.
+
+## Optional extension for the original host
 
 1. [Download the Chromium test extension](https://pipebrain.github.io/drones-bas-osd/drones-bas-osd.zip) and unzip it.
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the extracted folder containing manifest.json.
@@ -21,4 +25,4 @@ Supported commands are clear, write string, draw and release. Writes are buffere
 - [Betaflight DisplayPort protocol](https://github.com/betaflight/betaflight.com/blob/master/docs/development/API/DisplayPort.md).
 - The unmodified MAX7456 bitmap font in assets/default.mcm comes from [Betaflight Configurator, resources/osd/2/default.mcm](https://github.com/betaflight/betaflight-configurator/blob/ff7d4a2feaed569b7784737f00d8049647a6304d/resources/osd/2/default.mcm). The upstream license is included in [assets/LICENSE](assets/LICENSE).
 
-Run `node --test display.test.mjs` for the display-buffer test. Serve this directory with any static HTTP server for a local preview. GitHub Pages serves the root of main.
+Run `node --test display.test.mjs` for the display-buffer test. Serve this directory with any static HTTP server for a local preview. The Pages workflow publishes both the preview and the stock flight after pushes to main.
