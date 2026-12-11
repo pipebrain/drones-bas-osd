@@ -1,0 +1,11 @@
+{
+  "name": "drones-bas-osd",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test display.test.mjs",
+    "build:extension": "node extension/build.mjs",
+    "test:upstream": "node test/upstream.mjs"
+  },
+  "devDependencies": { "esbuild": "0.28.2", "playwright": "1.63.0" }
+}

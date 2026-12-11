@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "drones-bas-osd · upstream flight test",
+  "version": "0.1.0",
+  "description": "Shows four read-only instruments over ShramkoGSFPV.",
+  "content_scripts": [{
+    "matches": ["https://gsfpv.flyreelstudio.eu/fly/*", "https://gsfpv.flyreelstudio.eu/*/fly/*"],
+    "js": ["instruments.js"],
+    "world": "MAIN",
+    "run_at": "document_idle"
+  }]
+}

@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { chromium } from 'playwright';
+
+const extension = resolve('dist/drones-bas-osd');
+const context = await chromium.launchPersistentContext('', {
+  channel: 'chromium', executablePath: process.env.CHROMIUM_PATH || undefined,
+  headless: true, viewport: { width: 1200, height: 800 },
+  args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension]
+});
+const page = await context.newPage();
+const readout = page.locator('#drones-bas-osd');
+try {
+  await page.goto('https://gsfpv.flyreelstudio.eu/en/fly/?scene=39e63ce9&nowarn=1&set.input.howToFly=false', {waitUntil: 'domcontentloaded'});
+  const keyboard = page.locator('[data-action=radio-keyboard]');
+  await keyboard.waitFor({ timeout: 120000 });
+  await keyboard.click();
+  await readout.waitFor({timeout: 60000});
+  const verify = () => page.waitForFunction(() => {
+    const host = window.__gsfpv;
+    const hud = host.session.hud();
+    const seconds = Math.floor(hud.timeS);
+    const clock = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    const values = [hud.volts.toFixed(1) + ' V', host.controls.flyingMode().toUpperCase(), hud.throttlePct + '%', clock];
+    return values.join(' · ') === document.querySelector('#drones-bas-osd')?.dataset.readout;
+  });
+  await verify();
+  const before = await readout.getAttribute('data-readout');
+  const image = await readout.evaluate(c => c.toDataURL());
+  await page.waitForFunction(image => document.querySelector('#drones-bas-osd').toDataURL() !== image, image);
+  assert.equal(await readout.evaluate(c => c.inert && getComputedStyle(c).pointerEvents === 'none'), true);
+  const pause = page.locator('button[data-action=pause]');
+  assert.ok(await pause.evaluate(b => {
+    const r = b.getBoundingClientRect();
+    return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  }));
+  await pause.click();
+  await page.waitForFunction(() => window.__gsfpv.session.paused);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !window.__gsfpv.session.paused);
+  await page.keyboard.down('Space');
+  try {
+    await page.waitForFunction(() => window.__gsfpv.session.hud().throttlePct > 0);
+    await verify();
+  } finally { await page.keyboard.up('Space'); }
+  console.log(JSON.stringify({before,after: await readout.getAttribute('data-readout'),pauseClick:true,keyboardResume:true,visiblePixelChange:true}));
+} catch (error) {
+  console.error(await page.evaluate(()=>({url:location.href,hook:window.__gsfpv?.status,mode:window.__gsfpv?.controls?.flyingMode?.(),body:document.body.innerText.slice(-2400)})));
+  throw error;
+} finally { await context.close(); }

@@ -2,6 +2,16 @@
 
 A transparent, standalone browser OSD. [Open the animated preview](https://pipebrain.github.io/drones-bas-osd/). The example uses synthetic battery, mode, throttle and elapsed time on a 30 × 16 grid. It renders in its own canvas and can be used as a transparent browser source.
 
+## Try the overlay on the original simulator
+
+1. [Download the Chromium test extension](https://pipebrain.github.io/drones-bas-osd/drones-bas-osd.zip) and unzip it.
+2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the extracted folder containing manifest.json.
+3. [Launch the upstream flight](https://gsfpv.flyreelstudio.eu/en/fly/?scene=39e63ce9&nowarn=1&set.input.howToFly=false) or reload an already-open flight. Choose **Keyboard**. The added bitmap instruments appear near the four corners. The original HUD remains available. Disable the extension and reload to remove the layer.
+
+The extension runs only on the upstream simulator's flight URLs. It reads the current session's voltage, throttle and flight clock from `session.hud()` and the selected flight mode from `controls.flyingMode()`. These come from upstream's exposed `__gsfpv` test hook, which is version-dependent. The canvas is inert, cannot take focus and ignores pointer events. It draws no fallback values while waiting for a ready session. All assets are bundled locally.
+
+To reproduce the upstream browser check, run `npm ci`, `npm run build:extension`, `npx playwright install chromium` and `npm run test:upstream`. The check launches Chromium with the packaged add-on, opens the public stock flight, compares the overlay with live telemetry, checks changing pixels, clicks Pause, resumes by keyboard and applies throttle. Set CHROMIUM_PATH to use a compatible Chromium binary already installed on the machine.
+
 The standalone ES module exports `createOverlay(canvas, columns, rows)`. The caller supplies the canvas and may stretch it over its own video. The module draws exclusively into that canvas. Pass already-decoded MSP_DISPLAYPORT payload bytes to its returned `accept` method. Call `dispose()` to stop blinking and clear the canvas.
 
 Supported commands are clear, write string, draw and release. Writes are buffered until draw. Blinking uses attribute bit 6. The first release uses one 256-character font page. Transport framing, hardware connections, additional font pages, device-specific symbols and Configurator layout editing are outside this preview. The demonstration uses constructed payloads and has not been compared to a recorded hardware feed.

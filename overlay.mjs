@@ -1,9 +1,7 @@
 import { Display } from './display.mjs';
 
-async function loadAtlas() {
-  const response = await fetch(new URL('./assets/default.mcm', import.meta.url));
-  if (!response.ok) throw new Error('Unable to load the OSD font');
-  const [header, ...bytes] = (await response.text()).trim().split(/\r?\n/);
+function makeAtlas(source) {
+  const [header, ...bytes] = source.trim().split(/\r?\n/);
   if (header !== 'MAX7456' || bytes.length !== 256 * 64) throw new Error('Invalid OSD font');
   const atlas = document.createElement('canvas');
   atlas.width = 16 * 12;
@@ -26,9 +24,14 @@ async function loadAtlas() {
   return atlas;
 }
 
-export async function createOverlay(canvas, columns = 30, rows = 16) {
+export async function createOverlay(canvas, columns = 30, rows = 16, fontSource) {
   const display = new Display(columns, rows);
-  const atlas = await loadAtlas();
+  if (fontSource === undefined) {
+    const response = await fetch(new URL('./assets/default.mcm', import.meta.url));
+    if (!response.ok) throw new Error('Unable to load the OSD font');
+    fontSource = await response.text();
+  }
+  const atlas = makeAtlas(fontSource);
   const ctx = canvas.getContext('2d');
   canvas.width = columns * 12;
   canvas.height = rows * 18;
