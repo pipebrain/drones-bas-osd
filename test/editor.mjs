@@ -107,15 +107,43 @@ try {
     assert.ok(await ink(1,1,6));
     await open();
     await editor.locator('#active').selectOption('2');
-    assert.equal(await editor.locator('[data-select]').count(),12);
+    assert.equal(await editor.locator('[data-select]').count(),13);
     for (const field of fields.filter(f=>!f.original)) {
       const armed = field.id==='DISARMED' && await page.evaluate(()=>window.__gsfpv.session.hud().armed);
-      assert.equal(await ink(field.x,field.y,field.width),!armed,field.id);
+      assert.equal(await ink(field.x,field.y,field.width),field.id!=='WARNINGS' && !armed,field.id);
     }
     await editor.getByLabel('Flight mode profile 2').uncheck();
     await editor.locator('[data-select="MAIN_BATT_VOLTAGE"]').click();
     await page.keyboard.press('ArrowDown');
     await at(1,2);
+    await editor.locator('#settingsButton').click();
+    await editor.locator('#units').selectOption('0');
+    assert.equal(await editor.locator('#altUnit').textContent(),'ft');
+    await editor.locator('#precision0').selectOption('1');
+    await at(21,14);
+    assert.ok(await ink(29,14,1));
+    await editor.locator('#undo').click();
+    await at(23,14);
+    await editor.locator('#redo').click();
+    await at(21,14);
+    await editor.locator('#source1').selectOption('2');
+    await editor.locator('#precision1').selectOption('2');
+    await at(22,13);
+    for (const [field,value] of [['alarm0','0'],['alarm1','15'],['capacity','150'],['altitude','250']]) {
+      const input = editor.locator('#'+field);
+      await input.fill(value);
+      await input.press('Tab');
+    }
+    await editor.locator('#showWarnings').uncheck();
+    assert.ok(await editor.locator('#warn-critical').isDisabled());
+    assert.ok(await editor.locator('#warn-low').isDisabled());
+    if (process.env.OSD_SCREENSHOT) {
+      await editor.locator('#units').scrollIntoViewIfNeeded();
+      await page.screenshot({path:process.env.OSD_SCREENSHOT});
+    }
+    await editor.locator('#elementsButton').click();
+    assert.equal(await editor.getByLabel('Warnings profile 2').isChecked(),false);
+    await editor.locator('[data-select="MAIN_BATT_VOLTAGE"]').click();
     const download = page.waitForEvent('download');
     await editor.locator('#export').click();
     const contents = await readFile(await (await download).path());
@@ -123,6 +151,13 @@ try {
     expected.activeProfile=2;
     expected.elements.FLYMODE.visible[1]=false;
     expected.elements.MAIN_BATT_VOLTAGE.y=2;
+    expected.settings.units=0;
+    expected.settings.altitude=250;
+    expected.settings.capacity=150;
+    expected.settings.timers=[{src:0,precision:1,alarm:0},{src:2,precision:2,alarm:15}];
+    expected.elements.WARNINGS.visible[1]=false;
+    expected.elements.TIMER_1.x=21;
+    expected.elements.TIMER_2.x=22;
     assert.deepEqual(JSON.parse(contents),expected);
     await editor.locator('#reset').click();
     await at(1,1);
@@ -143,6 +178,12 @@ try {
     assert.ok(await ink(1,2,6));
     assert.equal(await ink(25,1,4),false);
     assert.equal(await editor.locator('#active').inputValue(),'2');
+    assert.deepEqual(await saved(),expected);
+    await editor.locator('#settingsButton').click();
+    assert.equal(await editor.locator('#precision0').inputValue(),'1');
+    assert.equal(await editor.locator('#source1').inputValue(),'2');
+    assert.equal(await editor.locator('#capacity').inputValue(),'150');
+    await editor.locator('#elementsButton').click();
     await editor.locator('[data-preview="1"]').click();
     assert.ok(await ink(25,1,4));
     await page.keyboard.press('Escape');
@@ -169,12 +210,14 @@ try {
       await page.setViewportSize({width:390,height:844});
       await open();
       assert.ok(await editor.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth));
+      await editor.locator('#settingsButton').click();
+      assert.ok(await editor.locator('#settings').evaluate(el=>el.scrollWidth<=el.clientWidth));
       await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw new Error('denied')};});
       await editor.locator('#save').click();
       await editor.getByText(/storage unavailable/).waitFor();
       await editor.locator('#cancel').click();
     }
-    console.log('Passed editor drag, nudge, undo/redo, profiles, cancel, export/import, save, reload and reset', live || 'local');
+    console.log('Passed editor drag, nudge, undo/redo, profiles, units, timers, alarms, cancel, export/import, save, reload and reset', live || 'local');
   }
   assert.deepEqual(errors,[]);
 } catch(e) {

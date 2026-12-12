@@ -9,7 +9,8 @@ import { defaultFont } from './default-font.mjs';
 export function createOsd(fontSource = defaultFont()) {
   const canvas = document.createElement('canvas');
   const display = createDisplay(canvas, columns, rows, fontSource);
-  let visible = visibleFields(defaults(), 1);
+  let layout = defaults();
+  let visible = visibleFields(layout, 1);
   let latest;
   let disposed = false;
 
@@ -23,9 +24,9 @@ export function createOsd(fontSource = defaultFont()) {
     get revision() { return display.revision; },
     clear,
     setLayout(value) {
-      const layout = validateLayout(value);
+      layout = validateLayout(value);
       visible = visibleFields(layout, layout.activeProfile);
-      if (latest) writeFrame(display, latest, visible);
+      if (latest) writeFrame(display, latest, visible, layout.settings);
     },
     /** @param {OsdTelemetry} telemetry */
     update(telemetry) {
@@ -34,7 +35,7 @@ export function createOsd(fontSource = defaultFont()) {
       if (![volts, throttlePct, timeS].every(Number.isFinite) ||
           !['ANGLE', 'ACRO', 'HORIZON'].includes(mode)) return clear();
       latest = {...telemetry};
-      writeFrame(display, latest, visible);
+      writeFrame(display, latest, visible, layout.settings);
       return readout(latest);
     },
     dispose() {

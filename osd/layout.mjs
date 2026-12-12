@@ -1,8 +1,9 @@
+import { defaultSettings, validateSettings, sized } from './settings.mjs';
 // PAL grid. One position per item, three independent visibility flags.
 export const columns = 30, rows = 16;
 export const storageKey = 'drones-bas-osd.layout';
 // The original four retain their saved positions. New installs offer all
-// twelve on profile 2. Upgrades leave the additional items switched off.
+// thirteen on profile 2. Upgrades leave the additional items switched off.
 export const fields = [
   {id:'MAIN_BATT_VOLTAGE', index:1, label:'Battery voltage', width:6, x:1, y:1, original:true},
   {id:'ALTITUDE', index:15, label:'Altitude (relative)', width:7, x:1, y:4},
@@ -14,8 +15,9 @@ export const fields = [
   {id:'ROLL_ANGLE', index:27, label:'Roll angle', width:7, x:22, y:8},
   {id:'GPS_SPEED', index:13, label:'Speed (3D)', width:5, x:24, y:4},
   {id:'THROTTLE_POSITION', index:9, label:'Throttle position', width:4, x:1, y:14, original:true},
-  {id:'TIMER_1', index:5, label:'Timer 1', width:6, x:23, y:14, original:true},
-  {id:'TIMER_2', index:6, label:'Timer 2 (armed)', width:6, x:23, y:13}
+  {id:'TIMER_1', index:5, timer:0, label:'Timer 1', width:6, x:23, y:14, original:true},
+  {id:'TIMER_2', index:6, timer:1, label:'Timer 2', width:6, x:23, y:13},
+  {id:'WARNINGS', index:21, label:'Warnings', width:11, x:9, y:11}
 ];
 export const profiles = [1, 2, 3];
 
@@ -24,20 +26,22 @@ export function defaults() {
   for (const {id, x, y, original} of fields) {
     elements[id] = {x, y, visible: original ? [true,true,true] : [false,true,false]};
   }
-  return {version: 2, format: 'PAL', activeProfile: 1, elements};
+  return {version: 3, settings: defaultSettings(), format: 'PAL', activeProfile: 1, elements};
 }
 
 export function validateLayout(value) {
   const out = defaults();
-  const legacy = value?.version === 1;
-  const expected = legacy ? fields.filter(f=>f.original) : fields;
-  if ((!legacy && value?.version !== 2) || value.format !== 'PAL' || !profiles.includes(value.activeProfile) ||
+  const version = value?.version;
+  const expected = fields.filter(f=>version===1 ? f.original : version===2 ? f.id!=='WARNINGS' : true);
+  if (![1,2,3].includes(version) || value.format !== 'PAL' || !profiles.includes(value.activeProfile) ||
       !value.elements || Object.keys(value.elements).length !== expected.length) {
-    throw new Error('Expected a version 1 or 2 PAL layout.');
+    throw new Error('Expected a version 1, 2 or 3 PAL layout.');
   }
+  if (version===3) out.settings = validateSettings(value.settings);
   out.activeProfile = value.activeProfile;
-  for (const {id, label, width, original} of fields) {
-    if (legacy && !original) {
+  for (const field of fields) {
+    const {id,label,width} = sized(field,out.settings);
+    if (!expected.includes(field)) {
       out.elements[id].visible.fill(false);
       continue;
     }
@@ -88,11 +92,11 @@ export function intersects(a, b) {
 }
 
 // Later items cover earlier ones when two instruments share cells.
-const order = [1, 2, 5, 6, 7, 9, 12, 15, 26, 27, 29, 13];
+const order = [1, 2, 5, 6, 7, 9, 12, 15, 21, 26, 27, 29, 13];
 const paintOrder = order.map(index => fields.find(f => f.index === index));
 
 export function visibleFields(layout, profile) {
   const flag = 2048 << (profile - 1);
   return paintOrder.filter(f => positionWord(layout.elements[f.id]) & flag)
-    .map(f => ({...f, ...layout.elements[f.id]}));
+    .map(f => ({...sized(f,layout.settings), ...layout.elements[f.id]}));
 }

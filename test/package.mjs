@@ -23,15 +23,20 @@ try {
     }
     return route.fulfill({contentType:'application/javascript',body:execFileSync('unzip',['-p',archive,path])});
   });
+  const layout = defaults();
+  layout.activeProfile=2;
+  layout.settings.capacity=31;
+  layout.settings.timers[1].src=2;
   await page.addInitScript(([key,layout])=>localStorage.setItem(key,JSON.stringify(layout)),
-    [storageKey,{...defaults(),activeProfile:2}]);
+    [storageKey,layout]);
   await page.goto('https://package.test/');
   assert.deepEqual(errors,[]);
   assert.equal(await page.evaluate(()=>window.surface.canvas.isConnected),false);
   await page.evaluate(()=>{
     const hud = {volts:12,throttlePct:25,timeS:90,armed:false,speed:4,altitude:5,roll:-27,pitch:14};
+    window.stats={usedMah:31,airtimeS:5,flights:1};
     window.__gsfpv = {status:'ready',controls:{flyingMode:()=> 'angle'},
-      session:{runner:{},hud:()=>hud,stats:{life:()=>({usedMah:31,airtimeS:5})}}};
+      session:{runner:{},hud:()=>hud,stats:{life:()=>window.stats}}};
     window.ink = (x,y,w)=>window.surface.canvas.getContext('2d')
       .getImageData(12*x,18*y,12*w,18).data.some(b=>b);
   });
@@ -43,6 +48,17 @@ try {
   }));
   await page.evaluate(()=>{
     window.__gsfpv.session.hud().armed = true;
+    window.stats.flights++;
+    window.stats.airtimeS=10;
+    window.timerPixels=()=>Array.from(window.surface.canvas.getContext('2d').getImageData(23*12,13*18,72,18).data).join();
+    window.firstTimer=window.timerPixels();
+  });
+  // The new interval is again five seconds. Consumed capacity flashes in sync
+  // with the warning, without affecting the battery indicator or timer.
+  await page.waitForFunction(()=>window.ink(9,11,11) && window.ink(1,2,5));
+  await page.waitForFunction(()=>!window.ink(9,11,11) && !window.ink(1,2,5));
+  assert.ok(await page.evaluate(()=>window.ink(1,1,6) && window.timerPixels()===window.firstTimer));
+  await page.evaluate(()=>{
     window.__gsfpv.session.replay = true;
   });
   await page.waitForFunction(()=>!window.ink(1,2,5) && !window.ink(23,13,6)
@@ -62,7 +78,7 @@ try {
     return ok && !document.querySelector('canvas');
   }));
   assert.deepEqual(errors,[]);
-  console.log('Isolated ZIP passed single import, delayed host, duplicate import, replay, immersive switch and reinstall');
+  console.log('Isolated ZIP passed single import, delayed host, duplicate import, armed intervals, blinking warning, replay, immersive switch and reinstall');
 } finally {
   await browser.close();
 }

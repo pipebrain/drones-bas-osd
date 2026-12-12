@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { transformSync } from 'esbuild';
 import assert from 'node:assert/strict';
+import { timerWord } from '../osd/settings.mjs';
 import { fields, positionWord, place } from '../osd/layout.mjs';
 
 const [app, fw] = process.argv.slice(2);
@@ -19,7 +20,7 @@ const preview = read(app, 'src/composables/useOsdPreview.ts');
 const constants = read(app, 'src/components/tabs/osd/osd_constants.ts');
 const catalogue = read(app, 'src/components/tabs/osd/osd.ts');
 const header = read(fw, 'src/main/osd/osd.h');
-const pack = section(src, 'position(displayItem: OsdDisplayItem)', 'timer(timer: OsdTimer)');
+const pack = section(src, 'position(displayItem: OsdDisplayItem)', '\n        },\n    };');
 const clamp = section(preview, 'function clampStringPreviewPosition(', '\n}') + '\n}';
 const {code} = transformSync(`
   const OSD_CONSTANTS = {VISIBLE: ${constants.match(/VISIBLE: (0x\w+)/)[1]}};
@@ -28,6 +29,15 @@ const {code} = transformSync(`
   export ${clamp}
 `, {loader: 'ts', format: 'esm'});
 const {reference, clampStringPreviewPosition} = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+let packedTimers=0;
+for (let src=0;src<4;src++) for (let precision=0;precision<3;precision++) for (let alarm=0;alarm<256;alarm++) {
+  const timer={src,precision,alarm};
+  assert.equal(timerWord(timer),reference.timer(timer));
+  packedTimers++;
+}
+assert.match(catalogue,/TIMER_TYPES = \["ON_TIME", "TOTAL_ARMED_TIME", "LAST_ARMED_TIME", "ON_ARM_TIME"\]/);
+assert.match(constants,/UNIT_TYPES: \["IMPERIAL", "METRIC", "BRITISH"\]/);
+console.log({packedTimers});
 const names = section(catalogue, 'OSD.constants.DISPLAY_FIELDS = [\n        F.RSSI_VALUE,', '];').match(/F\.\w+/g);
 const ids = section(header, '    OSD_RSSI_VALUE,', '    OSD_HOME_DIR,').match(/OSD_\w+/g);
 for (const f of fields) {
@@ -73,13 +83,15 @@ int main(void) {
 }
 
 // Compare the bytes actually sent to DisplayPort against compiled upstream
-// formatters. Feed metric snapshots to their sensor inputs. Never ship the C.
+// formatters. Feed simulator snapshots to their sensor inputs. Never ship the C.
 import { defaults } from '../osd/layout.mjs';
 import { drawInstruments } from '../osd/instruments.mjs';
 const elements = read(fw,'src/main/osd/osd_elements.c');
 const osd = read(fw,'src/main/osd/osd.c');
 const units = read(fw,'src/main/common/maths.h');
 const extract = (signature, source = elements) => section(source,signature,'\n}')+'\n}';
+const warnings=read(fw,'src/main/osd/osd_warnings.c');
+assert.match(elements,/#define OSD_BLINK_FREQUENCY_HZ 2\b/);
 const fixture = `
 #include <stdint.h>
 #include <stdbool.h>
@@ -98,17 +110,17 @@ ${units.match(/^#define CM_S_TO_(?:KM_H|MPH)\(.*$/gm).join('\n')}
 #define gpsConfig() (&config)
 #define getEstimatedAltitudeCm() cm
 #define getMAhDrawn() mah
-#define osdGetCapacityAlarm() 0
+#define osdGetCapacityAlarm() 2200
 typedef int osdElementType_e, osd_timer_precision_e, osd_timer_source_e;
 typedef uint64_t timeUs_t;
 enum { UNIT_METRIC, UNIT_IMPERIAL, UNIT_BRITISH };
 enum { OSD_ELEMENT_TYPE_1, OSD_ELEMENT_TYPE_2, OSD_ELEMENT_TYPE_3, OSD_ELEMENT_TYPE_4 };
-enum { OSD_TIMER_PREC_SECOND, OSD_TIMER_PREC_TENTHS, OSD_TIMER_PREC_HUNDREDTHS };
+enum { OSD_TIMER_PREC_SECOND, OSD_TIMER_PREC_HUNDREDTHS, OSD_TIMER_PREC_TENTHS };
 enum { OSD_TIMER_SRC_ON, OSD_TIMER_SRC_TOTAL_ARMED, OSD_TIMER_SRC_LAST_ARMED,
        OSD_TIMER_SRC_ON_OR_ARMED, OSD_TIMER_SRC_LAUNCH_TIME };
 enum { OSD_PITCH_ANGLE, OSD_ROLL_ANGLE, DISPLAYPORT_SEVERITY_CRITICAL };
 typedef struct { int item, type, attr; char buff[48]; } osdElementParms_t;
-static struct {int units, alt_alarm, gps_use_3d_speed;} config = {UNIT_METRIC,0,1};
+static struct {int units, alt_alarm, gps_use_3d_speed; uint16_t timers[2];} config = {UNIT_METRIC,0,1};
 static struct {int speed3d,groundSpeed;} gpsSol;
 static struct {struct {int pitch, roll;} values;} attitude;
 static int armed, cm, mah, valid;
@@ -120,6 +132,20 @@ ${extract('char osdGetSpeedToSelectedUnitSymbol(')}
 ${extract('static void osdFormatAltitudeString(')}
 ${extract('void osdFormatTime(')}
 ${extract('static char osdGetTimerSymbol(')}
+${section(header,'#define OSD_TIMER(src,','\n\n').trim()}
+typedef struct { timeUs_t armed_time; } statistic_t;
+static statistic_t fakeStats;
+static timeUs_t osdFlyTime,osdLaunchTime,onTime;
+#define micros() onTime
+#define osdGetStats() (&fakeStats)
+${extract('static timeUs_t osdGetTimerValue(')}
+${extract('void osdFormatTimer(')}
+enum {BATTERY_OK, BATTERY_WARNING, BATTERY_CRITICAL, DISPLAYPORT_SEVERITY_WARNING};
+#define osdWarnGetState(x) true
+static void sampleWarnings(char *warningText,int batteryState,bool *blinking,int *displayAttr) {
+${section(warnings,'    if (osdWarnGetState(OSD_WARNING_BATTERY_CRITICAL)','    if (osdWarnGetState(OSD_WARNING_LOAD)')}
+${section(warnings,'    if (osdWarnGetState(OSD_WARNING_BATTERY_WARNING)','#ifdef USE_BATTERY_CONTINUE')}
+}
 ${['Altitude','GpsSpeed','AngleRollPitch','Disarmed','MahDrawn','Crosshairs']
   .map(name=>extract('static void osdElement'+name+'(')).join('\n')}
 static void emit(osdElementParms_t *el) {
@@ -128,10 +154,11 @@ static void emit(osdElementParms_t *el) {
   memset(el,0,sizeof *el);
 }
 int main(void) {
-  int sec;
-  while(scanf("%d%d%d%d%d%d%d%d",&cm,&gpsSol.speed3d,&attitude.values.pitch,
-     &attitude.values.roll,&mah,&sec,&armed,&valid)==8) {
+  int sec,src,precision,state,frac,mode;
+  while(scanf("%d%d%d%d%d%d%d%d%d%d%d%d%d",&cm,&gpsSol.speed3d,&attitude.values.pitch,
+     &attitude.values.roll,&mah,&sec,&armed,&valid,&src,&precision,&state,&frac,&mode)==13) {
     osdElementParms_t el = {0};
+    config.units = mode==0 ? UNIT_IMPERIAL : mode==1 ? UNIT_METRIC : UNIT_BRITISH;
     osdElementAltitude(&el); emit(&el);
     osdElementGpsSpeed(&el); emit(&el);
     el.item=OSD_PITCH_ANGLE; osdElementAngleRollPitch(&el); emit(&el);
@@ -139,8 +166,15 @@ int main(void) {
     osdElementDisarmed(&el); emit(&el);
     osdElementMahDrawn(&el); emit(&el);
     osdElementCrosshairs(&el); emit(&el);
-    el.buff[0]=osdGetTimerSymbol(OSD_TIMER_SRC_TOTAL_ARMED);
-    osdFormatTime(el.buff+1,OSD_TIMER_PREC_SECOND,sec*1000000ULL); emit(&el);
+    config.timers[1]=OSD_TIMER(src,precision,10);
+    osdFlyTime=sec*1000000ULL+frac;
+    fakeStats.armed_time=osdFlyTime/2;
+    onTime=osdFlyTime+12000000;
+    osdFormatTimer(el.buff,true,true,1); emit(&el);
+    bool blink=false;
+    sampleWarnings(el.buff,state,&blink,&el.attr);
+    if (!!el.buff[0]!=blink) return 1;
+    emit(&el);
     putchar('\\n');
   }
 }`;
@@ -149,22 +183,29 @@ const temp = mkdtempSync(join(tmpdir(),'glyph-check-'));
 try {
   const program = join(temp,'glyphs');
   execFileSync('cc',['-I',join(fw,'src/main'),'-x','c','-','-o',program,'-lm'],{input:fixture});
-  const samples = Array.from({length:257},(_,i)=>[
+  const samples = [0,1,2].flatMap(mode=>Array.from({length:257},(_,i)=>[
     i === 0 ? 0 : (i-125)*35, i*31, (i*13)%1801-900, (i*23)%3601-1800,
-    i*23, i*29, i%2, Number(i!==256)
-  ]);
+    i*23, i*29, Math.floor(i/12)%2, Number(i!==256),i%4,Math.floor(i/4)%3,i%3,i*3800,mode
+  ]));
   const expected = execFileSync(program,[],{
     input:samples.map(s=>s.join(' ')).join('\n'),encoding:'utf8'
   }).trim().split('\n');
   const layout = defaults();
   layout.activeProfile=2;
+  // Explicit state fixtures only. The simulator adapter never infers voltage warnings.
+  layout.settings.warnings.low=layout.settings.warnings.critical=true;
   const instruments = ['ALTITUDE','GPS_SPEED','PITCH_ANGLE','ROLL_ANGLE','DISARMED',
-    'MAH_DRAWN','CROSSHAIRS','TIMER_2'];
-  for (const [i,[cm,speed,pitch,roll,usedMah,armedTimeS,armed,valid]] of samples.entries()) {
+    'MAH_DRAWN','CROSSHAIRS','TIMER_2','WARNINGS'];
+  for (const [i,[cm,speed,pitch,roll,usedMah,sec,armed,valid,src,precision,state,frac,mode]] of samples.entries()) {
+    const armedTimeS=sec+frac/1e6;
+    layout.settings.units=mode;
+    layout.settings.timers[1]={src,precision,alarm:10};
+    layout.elements.TIMER_2.x=21;
     const rows = {};
     drawInstruments({accept(bytes) {
       if (bytes[0]===3) rows[[bytes[2],bytes[1]]] = Buffer.from(bytes.slice(4)).toString('hex');
-    }}, {volts:12.6,mode:'ANGLE',timeS:12,throttlePct:0,usedMah,armedTimeS,armed:!!armed,
+    }}, {volts:12.6,mode:'ANGLE',timeS:armedTimeS+12,throttlePct:0,usedMah,armedTimeS,armed:!!armed,
+      lastArmedTimeS:armedTimeS/2,batteryState:['ok','low','critical'][state],
       speedMps:valid ? speed/100 : undefined, altitudeM:valid ? cm/100 : undefined,
       pitchDeg:pitch/10,rollDeg:roll/10},layout);
     const actual = instruments.map(id=>{

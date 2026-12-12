@@ -56,7 +56,7 @@ export function createDisplay(canvas, columns, rows, fontSource) {
       if (!display.apply(payload)) return;
       const blinking = display.visible.some(cell => cell & 256);
       if (blinking && timer === undefined) {
-        timer = setInterval(() => { showBlink = !showBlink; paint(); }, 500);
+        timer = setInterval(() => { showBlink = !showBlink; paint(); }, 250);
       } else if (!blinking) {
         clearInterval(timer);
         timer = undefined;

@@ -1,3 +1,4 @@
+import { settingsMarkup } from './settings.mjs';
 import { fields, profiles } from '../layout.mjs';
 
 const profileButtons = profiles.map(p =>
@@ -20,6 +21,8 @@ export const markup = `
   </header>
   <main>
     <aside>
+      ${settingsMarkup}
+      <div id="layout">
       <div class="heading">Elements (${fields.length}) <span>Profiles</span></div>
       <input id="search" type="search" placeholder="Search elements" aria-label="Search elements">
       <div class="row labels"><span>Visibility</span><span>1</span><span>2</span><span>3</span></div>
@@ -34,6 +37,7 @@ export const markup = `
       <label class="active">Active profile <select id="active" aria-label="Active profile">
         <option>1</option><option>2</option><option>3</option>
       </select></label>
+      </div>
     </aside>
     <section>
       <div class="tools">
@@ -95,6 +99,17 @@ button:not(:disabled):hover,select:hover {background:#394658}
 main {display:grid;grid-template-columns:318px minmax(0,1fr)}
 aside,section {padding:20px 22px}
 aside {border-right:1px solid var(--line)}
+.switch {display:flex;gap:4px;margin-bottom:14px;background:#10161e;padding:4px;border-radius:9px}
+.switch button {flex:1;border:none;background:transparent;font-size:13px}
+.switch button[aria-pressed=true] {color:var(--gold);background:#303947}
+#settings {max-height:clamp(315px,60dvh,550px);overflow:auto;padding:3px 9px 10px 2px;scrollbar-width:thin}
+#settings label {justify-content:space-between;font-size:13px;margin:7px 0}
+#settings label:has(input[type=checkbox]) {justify-content:flex-start;gap:7px}
+#settings label:has(:disabled) {color:var(--muted);cursor:default}
+#settings input[type=number] {width:86px}
+#settings select,#settings input[type=number] {padding:5px 8px}
+#settings fieldset {margin:13px 0 0;border:0;border-top:1px solid var(--line);padding:3px 0;min-width:0}
+#settings legend {color:var(--gold);padding:0 8px 0 0;font-weight:600}
 .heading,.active,.caption {justify-content:space-between}
 .heading {font-size:15px;font-weight:650}
 .heading span {font-size:12px;font-weight:500;color:var(--muted)}

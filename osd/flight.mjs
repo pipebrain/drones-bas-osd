@@ -83,6 +83,27 @@ export function mountFlightOsd(fontSource) {
     if (parent && canvas.parentElement !== parent) parent.append(canvas);
   }
 
+  let previous;
+  function lastArmed(session,hud,stats) {
+    const total = stats?.airtimeS;
+    if (!Number.isFinite(total)) {
+      previous = undefined;
+      return;
+    }
+    const fresh = previous?.runner!==session.runner || previous.total>total ||
+      previous.time>hud.timeS || previous.flights>stats.flights;
+    let start = fresh ? 0 : previous.start;
+    // The HUD can be delayed by the video feed. Use the live flight counter
+    // when present so a delayed arm indication cannot start the timer twice.
+    if (!fresh) {
+      const armedAgain = Number.isInteger(stats.flights) ? stats.flights>previous.flights :
+        hud.armed && !previous.armed;
+      if (armedAgain) start=previous.total;
+    }
+    previous = {runner:session.runner,total,time:hud.timeS,armed:hud.armed,flights:stats.flights,start};
+    return Math.max(0,total-start);
+  }
+
   function sample() {
     const host = window.__gsfpv;
     const session = host?.session;
@@ -94,6 +115,7 @@ export function mountFlightOsd(fontSource) {
       const stats = session.replay ? undefined : session.stats?.life?.();
       text = osd.update({
         volts: hud.volts,
+        lastArmedTimeS: lastArmed(session,hud,stats),
         mode: host.controls?.flyingMode?.()?.toUpperCase(),
         throttlePct: hud.throttlePct,
         timeS: hud.timeS,
@@ -105,7 +127,7 @@ export function mountFlightOsd(fontSource) {
         usedMah: stats?.usedMah,
         armedTimeS: stats?.airtimeS
       });
-    } else osd.clear();
+    } else { previous=undefined; osd.clear(); }
     if (text !== canvas.dataset.readout) {
       if (text) canvas.dataset.readout = text;
       else delete canvas.dataset.readout;
@@ -114,8 +136,17 @@ export function mountFlightOsd(fontSource) {
     present();
   }
 
-  sample();
-  const interval = setInterval(sample, 100);
+  // Only a visible hundredths readout benefits from frame-rate sampling.
+  let interval, frame;
+  function tick() {
+    if (disposed) return;
+    sample();
+    const fast = canvas.dataset.readout && !window.__gsfpv?.session?.paused && layout.settings.timers.some((t,i)=>
+      t.precision===1 && layout.elements['TIMER_'+(i+1)].visible[layout.activeProfile-1]);
+    if (fast) frame=requestAnimationFrame(tick);
+    else interval=setTimeout(tick,100);
+  }
+  tick();
   document.addEventListener('fullscreenchange', present);
   return Object.freeze({
     canvas,
@@ -129,7 +160,8 @@ export function mountFlightOsd(fontSource) {
       if (disposed) return;
       disposed = true;
       syncEditor();
-      clearInterval(interval);
+      clearTimeout(interval);
+      cancelAnimationFrame(frame);
       document.removeEventListener('fullscreenchange', present);
       canvas.remove();
       osd.dispose();

@@ -32,7 +32,7 @@ test('layout visibility, shared position and real glyph rows', () => {
   }
   function cells(x,y,w) {
     const start = x + y*30;
-    return String.fromCharCode(...d.visible.slice(start,start+w));
+    return String.fromCharCode(...d.visible.slice(start,start+w).map(cell=>cell&255));
   }
   paint('ANGLE', 9.8, 4);
   assert.equal(cells(4,1,6),'\x9012.6\x06');
@@ -45,6 +45,7 @@ test('layout visibility, shared position and real glyph rows', () => {
   assert.equal(cells(25,1,4),'    ');
   assert.equal(cells(1,14,4),'\x04100');
   assert.equal(cells(23,14,6),'\x9b10:01');
+  assert.ok(d.visible[23+14*30]&256);
   layout.activeProfile = 3;
   paint('HORIZON', 3599, 58);
   assert.equal(cells(25,1,4),'HOR ');
@@ -58,7 +59,7 @@ test('reject invalid layouts and preserve validated snapshot isolation', () => {
   assert.equal(visibleFields(b,1).length,4);
   assert.equal(visibleFields(a,1).length,3);
   assert.throws(()=>validateLayout({...b,activeProfile:4}));
-  assert.throws(()=>validateLayout({...b,version:3}));
+  assert.throws(()=>validateLayout({...b,version:4}));
   for (const bad of [{x:25},{y:-1},{y:16},{x:1.5},{visible:[true,false,1]}]) {
     const layout = defaults();
     Object.assign(layout.elements.TIMER_1,bad);
@@ -75,15 +76,87 @@ test('embedded font exactly reproduces the reference text', () => {
 
 test('legacy profiles upgrade without adding visible fields or moving existing ones', () => {
   const layout = defaults();
-  assert.deepEqual([1,2,3].map(n=>visibleFields(layout,n).length), [4,12,4]);
+  assert.deepEqual([1,2,3].map(n=>visibleFields(layout,n).length), [4,13,4]);
   const legacy = {...layout, version:1, activeProfile:2, elements:{}};
   for (const {id} of visibleFields(layout,1)) legacy.elements[id] = layout.elements[id];
   legacy.elements.TIMER_1 = {x:7,y:8,visible:[true,false,true]};
   const upgraded = validateLayout(legacy);
-  assert.equal(upgraded.version,2);
+  assert.equal(upgraded.version,3);
   assert.equal(upgraded.activeProfile,2);
   assert.deepEqual(upgraded.elements.TIMER_1,legacy.elements.TIMER_1);
   assert.deepEqual([1,2,3].map(n=>visibleFields(upgraded,n).length), [4,3,4]);
   delete legacy.elements.FLYMODE;
   assert.throws(()=>validateLayout(legacy));
+});
+
+test('v2 keeps its exact twelve fields and does not enable new warnings',()=>{
+  const {elements,format} = defaults();
+  delete elements.WARNINGS;
+  const next = validateLayout({version:2,activeProfile:2,elements,format});
+  assert.equal(visibleFields(next,2).length,12);
+  assert.deepEqual(next.elements.WARNINGS.visible,[false,false,false]);
+  for (const key in elements) assert.deepEqual(next.elements[key],elements[key]);
+  for (const bad of [{units:3},{capacity:20001},{altitude:-1},{warnings:{}},
+    {timers:[]},{timers:[{src:0,precision:0,alarm:256},next.settings.timers[1]]}]) {
+    assert.throws(()=>validateLayout({...next,settings:{...next.settings,...bad}}));
+  }
+  next.settings.timers[0].precision=1;
+  assert.throws(()=>validateLayout(next),/Timer 1/);
+});
+
+test('armed alarms, individual timer thresholds, warning priority and missing inputs',()=>{
+  const layout=defaults();
+  layout.activeProfile=2;
+  const s=layout.settings;
+  const t={mode:'ANGLE',timeS:599.999,volts:10.4,cells:3,usedMah:2200,altitudeM:100,
+    armed:false,throttlePct:0,armedTimeS:600};
+  const rows={};
+  function paint() {
+    for (const key of Object.keys(rows)) delete rows[key];
+    drawInstruments({accept:([op,y,x,attr,...bytes])=>{
+      if (op!==3) return;
+      const id=Object.keys(layout.elements).find(id=>layout.elements[id].x===x && layout.elements[id].y===y);
+      rows[id]={text:String.fromCharCode(...bytes),blink:attr===64};
+    }},t,layout);
+  }
+  paint();
+  assert.equal(rows.TIMER_1.blink,false);
+  assert.equal(rows.TIMER_2.blink,true);
+  assert.equal(rows.MAH_DRAWN.blink,true);
+  assert.equal(rows.ALTITUDE.blink,false);
+  assert.equal(rows.WARNINGS,undefined);
+  t.armed=true;
+  t.timeS=600;
+  s.timers[1].alarm=0;
+  paint();
+  assert.equal(rows.TIMER_1.blink,true);
+  assert.equal(rows.TIMER_2.blink,false);
+  assert.equal(rows.ALTITUDE.blink,true);
+  assert.deepEqual(rows.WARNINGS,{text:'OVER CAP',blink:true});
+  assert.deepEqual(s.warnings,{low:false,critical:false,capacity:true});
+  s.warnings.low=s.warnings.critical=true;
+  t.batteryState='low';
+  paint();
+  assert.equal(rows.WARNINGS.text,'LOW BATTERY');
+  assert.ok(rows.MAIN_BATT_VOLTAGE.blink);
+  t.batteryState='critical';
+  paint();
+  assert.equal(rows.WARNINGS.text,' LAND NOW');
+  s.warnings.critical=false;
+  paint();
+  assert.equal(rows.WARNINGS.text,'OVER CAP');
+  s.capacity=0;
+  paint();
+  assert.equal(rows.WARNINGS,undefined);
+  assert.equal(rows.MAH_DRAWN.blink,false);
+  t.batteryState=undefined;
+  t.volts=8;
+  t.altitudeM=30.49;
+  s.units=0;
+  paint();
+  assert.ok(rows.ALTITUDE.blink);
+  assert.equal(rows.MAIN_BATT_VOLTAGE.blink,false);
+  t.altitudeM=30.47;
+  paint();
+  assert.equal(rows.ALTITUDE.blink,false);
 });

@@ -1,3 +1,5 @@
+import { bindSettings } from './settings.mjs';
+import { sized } from '../settings.mjs';
 import { columns, rows, fields, defaults, saveLayout, validateLayout, place, visibleFields, intersects } from '../layout.mjs';
 import { markup, style } from './view.mjs';
 
@@ -16,7 +18,11 @@ export function openEditor({osd, layout, warning, finish, capture}) {
   let drag;
   let closed = false;
 
+  const syncSettings = bindSettings($,()=>draft,()=>profile,change,f=>{field=f;});
+
   function render(message = '') {
+    syncSettings();
+    field=sized(fields.find(f=>f.id===field.id),draft.settings);
     const item = draft.elements[field.id];
     const visible = item.visible[profile-1];
     osd.setLayout({...draft, activeProfile: profile});
@@ -46,7 +52,9 @@ export function openEditor({osd, layout, warning, finish, capture}) {
     const collision = visibleFields(draft, profile).find(other =>
       other.id !== field.id && intersects({...field, ...item}, other));
     $('hint').textContent = !visible ? 'Hidden in preview profile ' + profile :
-      collision ? 'Overlaps ' + collision.label : 'Drag an element or use the arrow keys to move it.';
+      collision ? 'Overlaps ' + collision.label :
+      field.id==='WARNINGS' ? 'This space stays clear until a warning is active.' :
+      'Drag an element or use the arrow keys to move it.';
   }
 
   function change(next, before = draft) {
@@ -172,7 +180,7 @@ export function openEditor({osd, layout, warning, finish, capture}) {
   dialog.onkeydown = event => {
     event.stopPropagation();
     if (event.key === 'Escape') { event.preventDefault(); close(); return; }
-    if (drag || event.target.matches('input[type=search],input[type=number],select')) return;
+    if (drag || $('settings').contains(event.target) || event.target.matches('input[type=search],input[type=number],select')) return;
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault();
       return event.shiftKey ? history(redo,undo) : history(undo,redo);
