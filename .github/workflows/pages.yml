@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -52,7 +52,7 @@ jobs:
           git -C stock merge-base --is-ancestor HEAD FETCH_HEAD
           git -C stock diff --exit-code HEAD FETCH_HEAD -- . ':(exclude)osd'
           test "$(git rev-parse HEAD:osd)" = "$(git -C stock rev-parse FETCH_HEAD:osd)"
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       - run: npm run test:surface
       - run: npm run test:editor
       - run: pnpm install --frozen-lockfile --filter @gsfpv/fly...
@@ -65,7 +65,7 @@ jobs:
         with:
           path: site
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: build
     permissions:
       pages: write
@@ -77,7 +77,7 @@ jobs:
       - id: publish
         uses: actions/deploy-pages@v4
   verify-live:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: deploy
     timeout-minutes: 10
     env:
@@ -88,6 +88,6 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       - run: npm run test:editor
       - run: npm run test:upstream
