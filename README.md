@@ -6,6 +6,24 @@ A transparent, standalone browser OSD. [Open the animated preview](https://pipeb
 
 [Launch the stock simulator with the OSD](https://pipebrain.github.io/drones-bas-osd/fly/?scene=39e63ce9&nowarn=1&set.input.howToFly=false) and choose Keyboard or your controller. GitHub Actions builds [ShramkoGSFPV at the pinned revision](https://github.com/AndriiShramko/ShramkoGSFPV/tree/2c38ba59ee416c74f4e39e6b293d03721a937e9b) from source and adds the OSD script to the published HTML. Both scripts run in the same document. Stock flight loads the scan from its usual CDN. Upstream server-backed services are outside this static flight preview.
 
+## Shared desktop and Quest surface
+
+[Integration instructions](osd/README.md) cover the typed telemetry, single canvas and optional PlayCanvas adapter. The live flight exposes window.dronesBasOsd. Its canvas stays alive while detached. The VR host owns the session and passes its tracked head entity to attachOsdQuad. There is no headset launch button in stock flight.
+
+[Download the clean upstream Git bundle](https://pipebrain.github.io/drones-bas-osd/osd.bundle). In a simulator checkout containing the pinned upstream commit, fetch the integration branch with the following command.
+
+```sh
+git fetch /path/to/osd.bundle refs/heads/osd/quest-canvas:refs/remotes/osd/quest-canvas
+```
+
+The branch adds only osd/. Check its base with `git merge-base 2c38ba59ee416c74f4e39e6b293d03721a937e9b refs/remotes/osd/quest-canvas`. Use the OSD release bundle for merging into the simulator. The standalone site's main branch has its own history.
+
+## Release checks
+
+All features ship through the normal flight entry. CI checks that the mergeable osd/ tree matches main, builds the extension and Pages from the same entry, and compares the PlayCanvas framebuffer against the source canvas in Chromium. Run `npm run test:surface` after building. Run the live check with FLIGHT_URL set to the published flight link after deployment. Browser tests do not cover headset comfort, stereo alignment or hardware input.
+
+For each change under osd/, commit the identical directory on the clean integration branch, then run `git bundle create /path/to/drones-bas-osd/osd.bundle refs/heads/osd/quest-canvas ^2c38ba59ee416c74f4e39e6b293d03721a937e9b` there. Commit the bundle with the corresponding module changes on main. Keep all other simulator files untouched.
+
 ## Optional extension for the original host
 
 1. [Download the Chromium test extension](https://pipebrain.github.io/drones-bas-osd/drones-bas-osd.zip) and unzip it.

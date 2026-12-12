@@ -1,7 +1,7 @@
 // Package only generated distribution files; the stock source tree is read-only.
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 await mkdir('site', {recursive:true});
-for (const path of ['index.html', 'overlay.mjs', 'display.mjs', 'preview.mjs', 'instruments.mjs', 'assets', 'drones-bas-osd.zip']) {
+for (const path of ['index.html', 'overlay.mjs', 'display.mjs', 'preview.mjs', 'instruments.mjs', 'assets', 'osd', 'osd.bundle', 'drones-bas-osd.zip']) {
   await cp(path, 'site/' + path, {recursive:true});
 }
 await cp('stock/dist-stock', 'site/fly', {recursive:true, filter: path =>

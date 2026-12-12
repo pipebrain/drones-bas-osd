@@ -27,10 +27,20 @@ jobs:
         with:
           package_json_file: stock/package.json
       - run: npm ci && npm test && npm run build:extension
+      - name: Verify clean simulator branch and matching OSD source
+        run: |
+          git -C stock bundle verify ../osd.bundle
+          git -C stock fetch ../osd.bundle refs/heads/osd/quest-canvas
+          git -C stock merge-base --is-ancestor HEAD FETCH_HEAD
+          git -C stock diff --exit-code HEAD FETCH_HEAD -- . ':(exclude)osd'
+          test "$(git rev-parse HEAD:osd)" = "$(git -C stock rev-parse FETCH_HEAD:osd)"
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:surface
       - run: pnpm install --frozen-lockfile --filter @gsfpv/fly...
         working-directory: stock
       - run: pnpm --dir apps/fly build --base /drones-bas-osd/fly/ --outDir ../../dist-stock
         working-directory: stock
+      - run: (cd dist/drones-bas-osd && zip -q -X ../../drones-bas-osd.zip ./*)
       - run: node publish-flight.mjs
       - uses: actions/upload-pages-artifact@v3
         with:

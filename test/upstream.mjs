@@ -30,6 +30,18 @@ try {
   const image = await readout.evaluate(c => c.toDataURL());
   await page.waitForFunction(image => document.querySelector('#drones-bas-osd').toDataURL() !== image, image);
   assert.equal(await readout.evaluate(c => c.inert && getComputedStyle(c).pointerEvents === 'none'), true);
+  await page.evaluate(() => {
+    const surface = window.dronesBasOsd;
+    if (surface.canvas !== document.querySelector('#drones-bas-osd')) throw new Error('Unexpected surface');
+    window.savedCanvas = surface.canvas;
+    window.savedRevision = surface.revision;
+    surface.setImmersive(true);
+  });
+  await page.waitForFunction(() => !window.savedCanvas.isConnected &&
+    window.dronesBasOsd.revision > window.savedRevision);
+  await page.evaluate(() => window.dronesBasOsd.setImmersive(false));
+  assert.ok(await readout.evaluate(c => c === window.savedCanvas));
+  await verify();
   const pause = page.locator('button[data-action=pause]');
   assert.ok(await pause.evaluate(b => {
     const r = b.getBoundingClientRect();
@@ -44,7 +56,7 @@ try {
     await page.waitForFunction(() => window.__gsfpv.session.hud().throttlePct > 0);
     await verify();
   } finally { await page.keyboard.up('Space'); }
-  console.log(JSON.stringify({before,after: await readout.getAttribute('data-readout'),pauseClick:true,keyboardResume:true,visiblePixelChange:true}));
+  console.log(JSON.stringify({before,after: await readout.getAttribute('data-readout'),sameCanvasAfterDetach:true,pauseClick:true,keyboardResume:true,visiblePixelChange:true}));
 } catch (error) {
   console.error(await page.evaluate(()=>({url:location.href,hook:window.__gsfpv?.status,mode:window.__gsfpv?.controls?.flyingMode?.(),body:document.body.innerText.slice(-2400)})));
   throw error;
