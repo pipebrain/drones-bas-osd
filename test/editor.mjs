@@ -6,7 +6,12 @@ import { defaults, storageKey } from '../osd/layout.mjs';
 const live = process.env.FLIGHT_URL;
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined,
   args:['--enable-unsafe-swiftshader']});
-const page = await browser.newPage({viewport:{width:1280,height:800}});
+const page = await browser.newPage({viewport:{width:1120,height:760}});
+// Stock flight can open its software-rendering notice above the pause menu.
+// Acknowledge it normally, leaving the simulator's warning preferences intact.
+await page.addLocatorHandler(page.locator('[data-action="gpu-hint-ok"]'), button => button.click());
+if (process.env.CI) page.setDefaultTimeout(90000);
+
 const errors = [];
 page.on('pageerror',e => errors.push(e.message));
 const editor = page.locator('osd-editor');

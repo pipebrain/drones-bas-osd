@@ -6,10 +6,15 @@ const extension = resolve('dist/drones-bas-osd');
 const launch = process.env.FLIGHT_URL;
 const context = await chromium.launchPersistentContext('', {
   channel: 'chromium', executablePath: process.env.CHROMIUM_PATH || undefined,
-  headless: true, viewport: { width: 1200, height: 800 },
+  headless: true, viewport: { width: 1120, height: 760 },
   args: launch ? ['--disable-extensions','--enable-unsafe-swiftshader'] : ['--disable-extensions-except=' + extension, '--load-extension=' + extension]
 });
 const page = await context.newPage();
+// Stock flight can open its software-rendering notice above the pause menu.
+// Acknowledge it normally, leaving the simulator's warning preferences intact.
+await page.addLocatorHandler(page.locator('[data-action="gpu-hint-ok"]'), button => button.click());
+if (process.env.CI) page.setDefaultTimeout(90000);
+
 const readout = page.locator('#drones-bas-osd');
 try {
   await page.goto(launch || 'https://gsfpv.flyreelstudio.eu/en/fly/?scene=39e63ce9&nowarn=1&set.input.howToFly=false', {waitUntil: 'domcontentloaded'});
