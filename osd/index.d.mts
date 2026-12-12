@@ -20,8 +20,11 @@ export interface TimerSettings {
   alarm: number;
 }
 
+export type GridFormat = 'PAL' | 'NTSC' | 'HD';
 export interface OsdLayout {
-  version: 3;
+  version: 4;
+  font: string;
+  positions: Partial<Record<GridFormat,Record<string,{x:number; y:number}>>>;
   settings: {
     units: 0 | 1 | 2;
     altitude: number;
@@ -29,7 +32,7 @@ export interface OsdLayout {
     warnings: {low:boolean; critical:boolean; capacity:boolean};
     timers: [TimerSettings,TimerSettings];
   };
-  format: 'PAL';
+  format: GridFormat | 'AUTO';
   activeProfile: 1 | 2 | 3;
   elements: Record<'MAIN_BATT_VOLTAGE' | 'THROTTLE_POSITION' | 'FLYMODE' | 'TIMER_1' |
     'ALTITUDE' | 'CROSSHAIRS' | 'DISARMED' | 'GPS_SPEED' | 'MAH_DRAWN' | 'PITCH_ANGLE' |
@@ -44,17 +47,22 @@ export interface OsdSurface {
 
 export function createOsd(fontSource?: string): OsdSurface & {
   update(telemetry: OsdTelemetry): string | undefined;
-  setLayout(layout: OsdLayout | LayoutV2 | LegacyLayout): void;
+  setLayout(layout: OsdLayout | LayoutV3 | LayoutV2 | LegacyLayout): void;
   clear(): void;
   dispose(): void;
 };
 
-export interface LegacyLayout extends Omit<OsdLayout,'version' | 'elements' | 'settings'> {
+export interface LayoutV3 extends Omit<OsdLayout,'version' | 'font' | 'format' | 'positions'> {
+  version: 3;
+  format: 'PAL';
+}
+
+export interface LegacyLayout extends Omit<LayoutV3,'version' | 'elements' | 'settings'> {
   version: 1;
   elements: Pick<OsdLayout['elements'],'MAIN_BATT_VOLTAGE' | 'THROTTLE_POSITION' | 'FLYMODE' | 'TIMER_1'>;
 }
 
-export interface LayoutV2 extends Omit<OsdLayout,'version' | 'elements' | 'settings'> {
+export interface LayoutV2 extends Omit<LayoutV3,'version' | 'elements' | 'settings'> {
   version: 2;
   elements: Omit<OsdLayout['elements'],'WARNINGS'>;
 }

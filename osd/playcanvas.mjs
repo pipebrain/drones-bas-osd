@@ -3,6 +3,8 @@
 export function attachOsdQuad(pc, app, head, surface, {
   distance = 1.5, width = 1.8, height = 1.125, layer = pc.LAYERID_UI
 } = {}) {
+  // Closing a draft can restore a different font or grid size.
+  surface.setImmersive(true);
   const { canvas } = surface;
   const texture = new pc.Texture(app.graphicsDevice, {
     name: 'OSD', width: canvas.width, height: canvas.height,
@@ -30,7 +32,6 @@ export function attachOsdQuad(pc, app, head, surface, {
   quad.setLocalEulerAngles(90, 0, 0);
   quad.setLocalScale(width, 1, height);
   head.addChild(quad);
-  surface.setImmersive(true);
 
   function sync() {
     if (revision === surface.revision) return;

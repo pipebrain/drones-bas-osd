@@ -1,6 +1,11 @@
 import { defaultSettings, validateSettings, sized } from './settings.mjs';
-// PAL grid. One position per item, three independent visibility flags.
-export const columns = 30, rows = 16;
+import { validateFont } from './fonts.mjs';
+
+export const formats = {
+  PAL:{columns:30,rows:16}, NTSC:{columns:30,rows:13}, HD:{columns:53,rows:20}
+};
+const resolved = format=>format==='AUTO'?'PAL':format;
+export const grid = format=>formats[resolved(format)];
 export const storageKey = 'drones-bas-osd.layout';
 // The original four retain their saved positions. New installs offer all
 // thirteen on profile 2. Upgrades leave the additional items switched off.
@@ -26,18 +31,38 @@ export function defaults() {
   for (const {id, x, y, original} of fields) {
     elements[id] = {x, y, visible: original ? [true,true,true] : [false,true,false]};
   }
-  return {version: 3, settings: defaultSettings(), format: 'PAL', activeProfile: 1, elements};
+  return {version: 4, font:'default', positions:{}, settings: defaultSettings(), format: 'PAL', activeProfile: 1, elements};
 }
 
 export function validateLayout(value) {
   const out = defaults();
   const version = value?.version;
   const expected = fields.filter(f=>version===1 ? f.original : version===2 ? f.id!=='WARNINGS' : true);
-  if (![1,2,3].includes(version) || value.format !== 'PAL' || !profiles.includes(value.activeProfile) ||
+  if (![1,2,3,4].includes(version) || (version<4 ? value.format!=='PAL' :
+      typeof value.format!=='string' || !Object.hasOwn(formats,resolved(value.format))) || !profiles.includes(value.activeProfile) ||
       !value.elements || Object.keys(value.elements).length !== expected.length) {
-    throw new Error('Expected a version 1, 2 or 3 PAL layout.');
+    throw new Error('Expected a version 1–4 OSD layout.');
   }
-  if (version===3) out.settings = validateSettings(value.settings);
+  if (version>=3) out.settings = validateSettings(value.settings);
+  if (version===4) {
+    out.format = value.format;
+    out.font = validateFont(value.font);
+    const positions=value.positions;
+    if (!positions || typeof positions!=='object' || Array.isArray(positions)) throw new Error('Invalid grid positions.');
+    for (const [format,saved] of Object.entries(positions)) {
+      if (!Object.hasOwn(formats,format) || format===resolved(out.format)) throw new Error('Invalid saved grid.');
+      const {columns,rows}=grid(format);
+      const snapshot={};
+      for (const {id,width} of fields) {
+        const {x,y}=saved?.[id] ?? {};
+        if (!Number.isInteger(x) || !Number.isInteger(y) || x<0 || x+width>columns || y<0 || y>=rows)
+          throw new Error('Invalid saved position for '+id+'.');
+        snapshot[id]={x,y};
+      }
+      out.positions[format]=snapshot;
+    }
+  }
+  const {columns,rows}=grid(out.format);
   out.activeProfile = value.activeProfile;
   for (const field of fields) {
     const {id,label,width} = sized(field,out.settings);
@@ -75,12 +100,44 @@ export function saveLayout(draft) {
   return layout;
 }
 
-// Betaflight position word for the PAL grid.
-export function positionWord({x, y, visible}) {
-  return x + y * 32 + visible.reduce((bits, show, i) => bits + (show ? 2048 << i : 0), 0);
+// Retain each grid's positions across edits. On first visit align items near
+// the edges to those edges and keep central elements near the centre.
+export function switchFormat(layout,format) {
+  const from=resolved(layout.format), to=resolved(format);
+  if (from===to) return {...layout,format};
+  const next=structuredClone(layout);
+  const old=grid(from), target=grid(to);
+  const saved=next.positions[to];
+  delete next.positions[to];
+  next.positions[from]={};
+  next.format=format;
+  for (const base of fields) {
+    const field=sized(base,layout.settings);
+    const {id,width}=field;
+    const {x,y}=layout.elements[id];
+    next.positions[from][id]={x,y};
+    const move=(pos,size,a,b)=>{
+      const centre=pos+size/2;
+      if (centre<a/3) return pos;
+      if (centre>2*a/3) return b-a+pos;
+      return Math.round(pos+(b-a)/2);
+    };
+    const point=saved?.[id] ?? {
+      x:move(x,width,old.columns,target.columns),
+      y:move(y,1,old.rows,target.rows)
+    };
+    Object.assign(next.elements[id],place(field,point.x,point.y,format));
+  }
+  return next;
 }
 
-export function place(field, x, y) {
+// X bit 5 occupies bit 10, above the five Y bits.
+export function positionWord({x, y, visible}) {
+  return (x & 31) + ((x & 32) << 5) + y * 32 + visible.reduce((bits, show, i) => bits + (show ? 2048 << i : 0), 0);
+}
+
+export function place(field, x, y, format='PAL') {
+  const {columns,rows}=grid(format);
   return {
     x: Math.min(columns - field.width, Math.max(0, Math.round(x))),
     y: Math.min(rows - 1, Math.max(0, Math.round(y)))

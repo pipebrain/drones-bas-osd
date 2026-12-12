@@ -1,6 +1,7 @@
+import { bindDisplay } from './display.mjs';
 import { bindSettings } from './settings.mjs';
 import { sized } from '../settings.mjs';
-import { columns, rows, fields, defaults, saveLayout, validateLayout, place, visibleFields, intersects } from '../layout.mjs';
+import { grid, fields, defaults, saveLayout, validateLayout, place, visibleFields, intersects } from '../layout.mjs';
 import { markup, style } from './view.mjs';
 
 export function openEditor({osd, layout, warning, finish, capture}) {
@@ -18,9 +19,16 @@ export function openEditor({osd, layout, warning, finish, capture}) {
   let drag;
   let closed = false;
 
+  let columns,rows;
+  const syncDisplay=bindDisplay($,()=>draft,change);
   const syncSettings = bindSettings($,()=>draft,()=>profile,change,f=>{field=f;});
 
   function render(message = '') {
+    ({columns,rows}=grid(draft.format));
+    stage.style.setProperty('--cellX',(100/columns)+'%');
+    stage.style.setProperty('--cellY',(100/rows)+'%');
+    $('y').max=rows-1;
+    syncDisplay();
     syncSettings();
     field=sized(fields.find(f=>f.id===field.id),draft.settings);
     const item = draft.elements[field.id];
@@ -76,7 +84,7 @@ export function openEditor({osd, layout, warning, finish, capture}) {
   }
   function moved(x, y) {
     const next = structuredClone(draft);
-    Object.assign(next.elements[field.id], place(field, x, y));
+    Object.assign(next.elements[field.id], place(field, x, y, draft.format));
     return next;
   }
   function close(saved) {
@@ -94,7 +102,12 @@ export function openEditor({osd, layout, warning, finish, capture}) {
     close(saved);
   };
   $('cancel').onclick = () => close();
-  dialog.oncancel = e => { e.preventDefault(); close(); };
+  function dismiss(e) {
+    e.preventDefault();
+    if (!$('catalogue').hidden) $('closeAtlas').click();
+    else close();
+  }
+  dialog.oncancel = dismiss;
   $('undo').onclick = () => history(undo,redo);
   $('redo').onclick = () => history(redo,undo);
   $('reset').onclick = () => { profile = 1; change(defaults()); };
@@ -179,8 +192,9 @@ export function openEditor({osd, layout, warning, finish, capture}) {
 
   dialog.onkeydown = event => {
     event.stopPropagation();
-    if (event.key === 'Escape') { event.preventDefault(); close(); return; }
-    if (drag || $('settings').contains(event.target) || event.target.matches('input[type=search],input[type=number],select')) return;
+    if (event.key === 'Escape') return dismiss(event);
+    if (drag || $('display').contains(event.target) || $('settings').contains(event.target) ||
+        event.target.matches('input[type=search],input[type=number],select')) return;
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault();
       return event.shiftKey ? history(redo,undo) : history(undo,redo);

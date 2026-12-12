@@ -1,3 +1,4 @@
+import { displayMarkup } from './display.mjs';
 import { settingsMarkup } from './settings.mjs';
 import { fields, profiles } from '../layout.mjs';
 
@@ -14,7 +15,7 @@ export const markup = `
   <header>
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M7 12h10m-5-4v8"/></svg>
     <h1>OSD Editor</h1>
-    <span class="tag">PAL &nbsp; 30 × 16</span>
+    <span class="tag" id="tag"></span>
     <div class="grow"></div>
     <button id="undo" title="Undo (Ctrl or Cmd + Z)">↶ Undo</button>
     <button id="redo" title="Redo (Ctrl or Cmd + Shift + Z)">↷ Redo</button>
@@ -22,6 +23,7 @@ export const markup = `
   <main>
     <aside>
       ${settingsMarkup}
+      ${displayMarkup}
       <div id="layout">
       <div class="heading">Elements (${fields.length}) <span>Profiles</span></div>
       <input id="search" type="search" placeholder="Search elements" aria-label="Search elements">
@@ -40,7 +42,11 @@ export const markup = `
       </div>
     </aside>
     <section>
-      <div class="tools">
+      <div id="catalogue" hidden>
+        <div class="tools"><strong>Glyph catalogue</strong><span class="grow"></span><button id="closeAtlas">Back to preview</button></div>
+        <div id="atlas" role="group" aria-label="Font glyphs"></div>
+      </div>
+      <div class="tools" id="tools">
         <strong>Preview</strong>
         <div class="profiles">${profileButtons}</div>
         <div class="grow"></div>
@@ -52,7 +58,7 @@ export const markup = `
         <div id="margin" hidden></div>
         <div id="selection" hidden></div>
       </div>
-      <div class="caption">
+      <div class="caption" id="caption">
         <span id="hint"></span>
         <span id="position"></span>
       </div>
@@ -100,7 +106,7 @@ main {display:grid;grid-template-columns:318px minmax(0,1fr)}
 aside,section {padding:20px 22px}
 aside {border-right:1px solid var(--line)}
 .switch {display:flex;gap:4px;margin-bottom:14px;background:#10161e;padding:4px;border-radius:9px}
-.switch button {flex:1;border:none;background:transparent;font-size:13px}
+.switch button {flex:1;padding:7px 4px;border:none;background:transparent;font-size:13px}
 .switch button[aria-pressed=true] {color:var(--gold);background:#303947}
 #settings {max-height:clamp(315px,60dvh,550px);overflow:auto;padding:3px 9px 10px 2px;scrollbar-width:thin}
 #settings label {justify-content:space-between;font-size:13px;margin:7px 0}
@@ -139,11 +145,23 @@ section {min-width:0;background:#10161e;display:flex;flex-direction:column;justi
   touch-action:none;user-select:none;cursor:crosshair;box-shadow:0 0 0 1px #ffffff42}
 #stage canvas {position:absolute!important;inset:0;z-index:1!important}
 #stage>div {position:absolute;pointer-events:none;z-index:2}
-#guides {inset:0;background:linear-gradient(to right,#fff3 1px,transparent 1px),linear-gradient(to bottom,#fff3 1px,transparent 1px);background-size:calc(100% / 30) 6.25%}
-#margin {inset:6.25% calc(100% / 30);border:1px dashed #ffda78}
+#guides {inset:0;background:linear-gradient(to right,#fff3 1px,transparent 1px),linear-gradient(to bottom,#fff3 1px,transparent 1px);background-size:var(--cellX) var(--cellY)}
+#margin {inset:var(--cellY) var(--cellX);border:1px dashed #ffda78}
 #selection {outline:2px solid var(--gold);box-shadow:0 0 0 3px #0006;background:#ffbd381a}
 .caption {margin-top:13px;min-height:20px}
 #position {white-space:nowrap;color:var(--gold)}
+#display select,#browse {width:100%;margin-top:12px}
+#browse {color:var(--gold);border-color:#876633}
+.fontActions,#detail {display:flex;gap:8px;margin-top:12px;align-items:center}
+.fontActions button {flex:1;font-size:13px;padding:7px}
+#detail {font:14px ui-monospace,monospace}
+#zoom {display:grid;place-items:center;width:72px;height:108px;border-radius:5px;background:#667586}
+#zoom svg {width:100%;height:100%}
+#atlas {display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:2px}
+#atlas button {padding:2px;border:none;border-radius:3px;background:#46515f;height:clamp(19px,3.5vh,36px)}
+#atlas button[aria-pressed=true] {background:#ba8937;box-shadow:inset 0 0 0 2px var(--gold)}
+#atlas button:hover {background:#75869a}
+#atlas svg {display:block;width:100%;height:100%}
 @media(max-width:850px){
   main {grid-template-columns:1fr}
   section{grid-row:1}

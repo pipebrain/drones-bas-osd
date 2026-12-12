@@ -1,5 +1,5 @@
 import { sources, precisions, units, warningLabels, sized } from '../settings.mjs';
-import { columns, fields } from '../layout.mjs';
+import { grid, fields } from '../layout.mjs';
 
 function selector(id,label,choices) {
   return `<label>${label}<select id="${id}">${choices.map((name,i)=>
@@ -12,6 +12,7 @@ function number(id,label,max) {
 export const settingsMarkup = `
   <div class="switch">
     <button id="elementsButton" aria-pressed="true">Layout</button>
+    <button id="displayButton" aria-pressed="false">Display</button>
     <button id="settingsButton" aria-pressed="false">Settings</button>
   </div>
   <div id="settings" hidden>
@@ -64,7 +65,7 @@ export function bindSettings($,getDraft,getProfile,change,select) {
       bind((key==='src'?'source':key)+i,d=>d.settings.timers[i][key],(d,n)=>{
         d.settings.timers[i][key]=n;
         const item = d.elements[field.id];
-        item.x=Math.min(item.x,columns-sized(field,d.settings).width);
+        item.x=Math.min(item.x,grid(d.format).columns-sized(field,d.settings).width);
         select(field);
       });
     }
@@ -80,14 +81,16 @@ export function bindSettings($,getDraft,getProfile,change,select) {
     }
     bind('warn-'+key,d=>d.settings.warnings[key],(d,checked)=>{d.settings.warnings[key]=checked;});
   }
-  function panel(settings) {
-    $('settings').hidden=!settings;
-    $('layout').hidden=settings;
-    $('settingsButton').setAttribute('aria-pressed',String(settings));
-    $('elementsButton').setAttribute('aria-pressed',String(!settings));
+  const panels={elementsButton:'layout',displayButton:'display',settingsButton:'settings'};
+  for (const id of Object.keys(panels)) {
+    $(id).onclick=()=>{
+      if (!$('catalogue').hidden && id!=='displayButton') $('closeAtlas').click();
+      for (const [button,panel] of Object.entries(panels)) {
+        $(panel).hidden=button!==id;
+        $(button).setAttribute('aria-pressed',String(button===id));
+      }
+    };
   }
-  $('settingsButton').onclick=()=>panel(true);
-  $('elementsButton').onclick=()=>panel(false);
   return ()=>{
     const draft = getDraft();
     for (const update of bindings) update(draft);

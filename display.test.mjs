@@ -59,7 +59,7 @@ test('reject invalid layouts and preserve validated snapshot isolation', () => {
   assert.equal(visibleFields(b,1).length,4);
   assert.equal(visibleFields(a,1).length,3);
   assert.throws(()=>validateLayout({...b,activeProfile:4}));
-  assert.throws(()=>validateLayout({...b,version:4}));
+  assert.throws(()=>validateLayout({...b,version:5}));
   for (const bad of [{x:25},{y:-1},{y:16},{x:1.5},{visible:[true,false,1]}]) {
     const layout = defaults();
     Object.assign(layout.elements.TIMER_1,bad);
@@ -81,7 +81,7 @@ test('legacy profiles upgrade without adding visible fields or moving existing o
   for (const {id} of visibleFields(layout,1)) legacy.elements[id] = layout.elements[id];
   legacy.elements.TIMER_1 = {x:7,y:8,visible:[true,false,true]};
   const upgraded = validateLayout(legacy);
-  assert.equal(upgraded.version,3);
+  assert.equal(upgraded.version,4);
   assert.equal(upgraded.activeProfile,2);
   assert.deepEqual(upgraded.elements.TIMER_1,legacy.elements.TIMER_1);
   assert.deepEqual([1,2,3].map(n=>visibleFields(upgraded,n).length), [4,3,4]);
@@ -159,4 +159,47 @@ test('armed alarms, individual timer thresholds, warning priority and missing in
   t.altitudeM=30.47;
   paint();
   assert.equal(rows.ALTITUDE.blink,false);
+});
+
+import { switchFormat, grid, intersects } from './osd/layout.mjs';
+import { packFont, fontText, validateFont } from './osd/fonts.mjs';
+
+test('v3 migration and independent positions for every grid',()=>{
+  const {settings,format,elements}=defaults();
+  const v3={version:3,settings,format,elements,activeProfile:2};
+  const layout=validateLayout(v3);
+  assert.equal(layout.font,'default');
+  assert.deepEqual(layout.elements,elements);
+  for (const name of ['NTSC','HD','AUTO','PAL']) {
+    const next=validateLayout(switchFormat(layout,name));
+    const visible=visibleFields(next,2);
+    for (const f of visible) {
+      assert.ok(f.x+f.width<=grid(name).columns && f.y<grid(name).rows);
+      assert.ok(!visible.some(g=>g!==f && intersects(f,g)),name+' overlap '+f.id);
+    }
+  }
+  const hd=switchFormat(layout,'HD');
+  Object.assign(hd.elements.TIMER_1,{x:47,y:19});
+  const ntsc=switchFormat(hd,'NTSC');
+  ntsc.settings.timers[0].precision=1;
+  ntsc.elements.TIMER_1.x=18;
+  const restored=validateLayout(switchFormat(ntsc,'HD'));
+  assert.equal(restored.elements.TIMER_1.x,44);
+  assert.equal(restored.elements.TIMER_1.y,19);
+  assert.equal(switchFormat(restored,'NTSC').elements.TIMER_1.x,18);
+  assert.throws(()=>validateLayout({...layout,format:'other'}));
+  assert.throws(()=>validateLayout({...layout,positions:{HD:{}}}));
+  assert.throws(()=>validateLayout({...layout,font:'__proto__'}));
+});
+
+test('custom fonts travel with JSON layouts and malformed imports are rejected',()=>{
+  const source=fontText('vision');
+  const layout=defaults();
+  layout.font=packFont(source);
+  const restored=validateLayout(JSON.parse(JSON.stringify(layout)));
+  assert.equal(fontText(restored.font),source);
+  assert.throws(()=>packFont(source.slice(0,-3)));
+  assert.throws(()=>packFont(source.replace('MAX7456','OTHER')));
+  assert.throws(()=>validateFont(layout.font.slice(0,-1)));
+  assert.throws(()=>validateFont('constructor'));
 });

@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { transformSync } from 'esbuild';
 import assert from 'node:assert/strict';
 import { timerWord } from '../osd/settings.mjs';
-import { fields, positionWord, place } from '../osd/layout.mjs';
+import { grid,formats,fields, positionWord, place } from '../osd/layout.mjs';
 
 const [app, fw] = process.argv.slice(2);
 const read = (dir, path) => readFileSync(join(dir, path), 'utf8');
@@ -25,10 +25,11 @@ const clamp = section(preview, 'function clampStringPreviewPosition(', '\n}') + 
 const {code} = transformSync(`
   const OSD_CONSTANTS = {VISIBLE: ${constants.match(/VISIBLE: (0x\w+)/)[1]}};
   const numberOfProfiles = {value:3}, displaySize = {x:30,y:16};
+  export { displaySize };
   export const reference = { ${pack} };
   export ${clamp}
 `, {loader: 'ts', format: 'esm'});
-const {reference, clampStringPreviewPosition} = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+const {reference, displaySize, clampStringPreviewPosition} = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 let packedTimers=0;
 for (let src=0;src<4;src++) for (let precision=0;precision<3;precision++) for (let alarm=0;alarm<256;alarm++) {
   const timer={src,precision,alarm};
@@ -53,7 +54,7 @@ try {
 #define OSD_PROFILE_COUNT 3
 ${macros}
 int main(void) {
-  for (int y=0; y<16; y++) for(int x=0; x<30; x++) for(int mask=0; mask<8; mask++) {
+  for (int y=0; y<20; y++) for(int x=0; x<53; x++) for(int mask=0; mask<8; mask++) {
     int word=OSD_POS(x,y);
     for(int p=1;p<=3;p++) if (mask & (1<<(p-1))) word |= OSD_PROFILE_FLAG(p);
     printf("%d\\n",word);
@@ -63,18 +64,24 @@ int main(void) {
   execFileSync('cc',['-x','c','-','-o',exe],{input:c});
   const words = execFileSync(exe,{encoding:'utf8'}).trim().split('\n').map(Number);
   let i=0, drags=0;
-  for (let y=0; y<16; y++) for(let x=0; x<30; x++) {
-    for(let mask=0; mask<8; mask++) {
-      const visible = [1,2,4].map(bit => Boolean(bit & mask));
-      const word = positionWord({x,y,visible});
-      assert.equal(word, words[i++]);
-      assert.equal(word, reference.position({position:y*30+x,isVisible:visible,variant:0}));
-    }
-    for(const field of fields) for(let offset=0; offset<field.width; offset++) {
-      const cursor = place(field,x-offset,y);
-      const pos = clampStringPreviewPosition({preview:'X'.repeat(field.width)},y*30+x-offset,{x:30,y:16},y);
-      assert.equal(cursor.x + cursor.y*30,pos);
-      drags++;
+  for (const format of Object.keys(formats)) {
+    const {columns,rows}=grid(format);
+    displaySize.x=columns;
+    displaySize.y=rows;
+    for (let y=0; y<rows; y++) for(let x=0; x<columns; x++) {
+      for(let mask=0; mask<8; mask++) {
+        const visible = [1,2,4].map(bit => Boolean(bit & mask));
+        const word = positionWord({x,y,visible});
+        assert.equal(word, words[(y*53+x)*8+mask]);
+        i++;
+        assert.equal(word, reference.position({position:y*columns+x,isVisible:visible,variant:0}));
+      }
+      for(const field of fields) for(let offset=0; offset<field.width; offset++) {
+        const cursor = place(field,x-offset,y,format);
+        const pos = clampStringPreviewPosition({preview:'X'.repeat(field.width)},y*columns+x-offset,displaySize,y);
+        assert.equal(cursor.x + cursor.y*columns,pos);
+        drags++;
+      }
     }
   }
   console.log({elementIds: fields.length, positionsAndMasks: i, dragPositions: drags});
@@ -216,3 +223,38 @@ try {
   }
   console.log({matches:samples.length*instruments.length, instruments});
 } finally { rmSync(temp,{recursive:true,force:true}); }
+
+// Run the original Configurator parser and bitmap renderer without a device.
+import { fontNames, fontText, decodeFont } from '../osd/fonts.mjs';
+const original=read(app,'src/js/utils/osdFont.ts');
+const config=section(catalogue,'const VIDEO_DEFAULTS =','\n};')+'\n};';
+const moduleText=section(original,'const FORMATS =','export { FONT, SYM }');
+const ts=transformSync(moduleText+config+'\nexport { FONT, VIDEO_DEFAULTS };',{loader:'ts',format:'esm'});
+const {FONT,VIDEO_DEFAULTS}=await import('data:text/javascript;base64,'+Buffer.from(ts.code).toString('base64'));
+for (const [name,{columns,rows}] of Object.entries(formats)) {
+  assert.equal(columns,VIDEO_DEFAULTS.COLS[name]);
+  assert.equal(rows,VIDEO_DEFAULTS.ROWS[name]);
+}
+assert.match(src,/videoType === "AUTO"\)\s*\{\s*videoType = "PAL"/);
+assert.deepEqual(grid('AUTO'),grid('PAL'));
+assert.deepEqual(Object.keys(fontNames),[...constants.matchAll(/file: "(\w+)", name: "osdSetupFontType/g)].map(m=>m[1]));
+FONT.initData();
+let glyphs=0, pixels=0;
+for (const name of Object.keys(fontNames)) {
+  const text=read(app,'resources/osd/2/'+name+'.mcm');
+  assert.equal(fontText(name),text.trim().replaceAll('\r',''));
+  FONT.parseMCMFontFile(text);
+  const {tiles}=decodeFont(name);
+  for (const [n,{w,h,colors}] of tiles.entries()) {
+    const svg=FONT.draw(n);
+    assert.ok(svg.includes("width='"+w+"' height='"+h+"'"));
+    const expected=new Uint8Array(w*h);
+    for (const [,x,y,color] of svg.matchAll(/<rect x='(\d+)' y='(\d+)' width='1' height='1' fill='(black|white)'/g)) {
+      if (+x<w && +y<h) expected[+x+y*w]=color==='white'?2:1;
+    }
+    assert.deepEqual(colors,expected,name+' glyph '+n);
+    pixels+=colors.length;
+    glyphs++;
+  }
+}
+console.log({formats:Object.keys(formats),fonts:Object.keys(fontNames).length,glyphs,pixels});

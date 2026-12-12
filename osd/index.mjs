@@ -1,15 +1,15 @@
 import { createDisplay } from './display-canvas.mjs';
-import { columns, rows, defaults, validateLayout, visibleFields } from './layout.mjs';
+import { grid, defaults, validateLayout, visibleFields } from './layout.mjs';
 import { writeFrame, readout } from './instruments.mjs';
-import { defaultFont } from './default-font.mjs';
 
 /** @typedef {import('./index.mjs').OsdTelemetry} OsdTelemetry */
 
 /** The caller owns presentation. This renderer never attaches its canvas. */
-export function createOsd(fontSource = defaultFont()) {
+export function createOsd(fontSource) {
   const canvas = document.createElement('canvas');
-  const display = createDisplay(canvas, columns, rows, fontSource);
   let layout = defaults();
+  const {columns,rows}=grid(layout.format);
+  const display = createDisplay(canvas, columns, rows, fontSource);
   let visible = visibleFields(layout, 1);
   let latest;
   let disposed = false;
@@ -24,7 +24,10 @@ export function createOsd(fontSource = defaultFont()) {
     get revision() { return display.revision; },
     clear,
     setLayout(value) {
+      if (disposed) return;
       layout = validateLayout(value);
+      const {columns,rows}=grid(layout.format);
+      display.configure(columns,rows,layout.font);
       visible = visibleFields(layout, layout.activeProfile);
       if (latest) writeFrame(display, latest, visible, layout.settings);
     },

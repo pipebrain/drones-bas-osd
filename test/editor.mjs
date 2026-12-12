@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { fontText, packFont, fontNames } from '../osd/fonts.mjs';
 import { defaults, fields, storageKey } from '../osd/layout.mjs';
 
 const live = process.env.FLIGHT_URL;
@@ -32,6 +33,82 @@ const ink = (x,y,w) => page.evaluate(([x,y,w])=>{
   const ctx = window.dronesBasOsd.canvas.getContext('2d');
   return ctx.getImageData(x*12,y*18,w*12,18).data.some(c=>c);
 },[x,y,w]);
+async function checkDisplay() {
+  const el=id=>editor.locator('#'+id);
+  const size=async(w,h)=>{
+    assert.deepEqual(await page.evaluate(()=>[window.dronesBasOsd.canvas.width,window.dronesBasOsd.canvas.height]),[w,h]);
+    assert.ok(await editor.locator('canvas').evaluate(c=>c===window.original));
+  };
+  await page.evaluate(()=>window.original=window.dronesBasOsd.canvas);
+  const shot=async name=>{
+    if (process.env.DISPLAY_SHOTS) await page.screenshot({path:process.env.DISPLAY_SHOTS+'/'+name+'.png'});
+  };
+  await el('displayButton').click();
+  await el('format').selectOption('NTSC');
+  await size(360,234);
+  await el('format').selectOption('AUTO');
+  await size(360,288);
+  await el('format').selectOption('HD');
+  await size(636,360);
+  await el('undo').click();
+  await size(360,288);
+  await el('redo').click();
+  await size(636,360);
+  await el('browse').click();
+  assert.equal(await editor.locator('[data-glyph]').count(),256);
+  await editor.locator('[data-glyph="144"]').click();
+  await page.keyboard.press('ArrowRight');
+  assert.match(await el('glyphCode').textContent(),/0x91/);
+  for (const name of Object.keys(fontNames)) {
+    await el('font').selectOption(name);
+    await size(...(name==='FBsmallone'?[424,240]:[636,360]));
+    assert.equal(await editor.locator('#atlas svg').count(),256);
+  }
+  await el('font').selectOption('bold');
+  await shot('glyphs');
+  await page.keyboard.press('Escape');
+  await el('stage').waitFor();
+  await editor.locator('[data-preview="2"]').click();
+  await shot('hd');
+  const file=text=>el('fontFile').setInputFiles({name:'sample.mcm',mimeType:'text/plain',buffer:Buffer.from(text)});
+  await file('MAX7456');
+  await el('message').filter({hasText:/complete/}).waitFor();
+  assert.equal(await el('font').inputValue(),'bold');
+  await file(fontText('clarity'));
+  await el('message').filter({hasText:/Font loaded/}).waitFor();
+  assert.equal(await el('font').inputValue(),'custom');
+  const download = page.waitForEvent('download');
+  await el('saveFont').click();
+  assert.equal(await readFile(await (await download).path(),'utf8'),fontText('clarity'));
+  await el('elementsButton').click();
+  const rect=await el('stage').boundingBox();
+  const move=(x,y)=>page.mouse.move(rect.x+(x+0.5)*rect.width/53,rect.y+(y+0.5)*rect.height/20);
+  await move(1,1);
+  await page.mouse.down();
+  await move(52,19);
+  await page.mouse.up();
+  await at(47,19);
+  await el('save').click();
+  assert.equal((await saved()).font,packFont(fontText('clarity')));
+  await page.reload({waitUntil:'domcontentloaded',timeout:90000});
+  await pause();
+  await at(47,19);
+  assert.ok(await ink(47,19,6));
+  await el('displayButton').click();
+  assert.equal(await el('font').inputValue(),'custom');
+  assert.equal(await el('format').inputValue(),'HD');
+  await el('format').selectOption('PAL');
+  await at(1,1);
+  await el('cancel').click();
+  assert.equal(await page.evaluate(()=>window.dronesBasOsd.canvas.width),636);
+  await open();
+  await el('reset').click();
+  await el('save').click();
+  assert.deepEqual(await saved(),defaults());
+  await page.evaluate(key=>localStorage.removeItem(key),storageKey);
+  await open();
+  console.log('Passed all font presets, catalogue, custom import/export, grid changes, HD drag, reload and cancellation');
+}
 async function pause() {
   if (live) {
     console.log('Waiting for stock flight');
@@ -79,6 +156,7 @@ try {
     assert.equal(await ink(1,1,6),false);
     console.log('Verified restored position on the live canvas');
   } else {
+    await checkDisplay();
     const stage = editor.locator('#stage');
     const rect = await stage.boundingBox();
     function move(x,y) {return page.mouse.move(rect.x+(x+0.5)*rect.width/30,rect.y+(y+0.5)*rect.height/16);}
@@ -210,7 +288,11 @@ try {
       await page.setViewportSize({width:390,height:844});
       await open();
       assert.ok(await editor.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth));
+      await editor.locator('#displayButton').click();
+      await editor.locator('#browse').click();
+      assert.ok(await editor.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth));
       await editor.locator('#settingsButton').click();
+      assert.ok(await editor.locator('#stage').isVisible());
       assert.ok(await editor.locator('#settings').evaluate(el=>el.scrollWidth<=el.clientWidth));
       await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw new Error('denied')};});
       await editor.locator('#save').click();

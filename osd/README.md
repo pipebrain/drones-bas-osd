@@ -11,9 +11,9 @@ The import waits for the simulator to be ready. It exposes a single surface as `
 ## Surface
 
 - [OsdTelemetry](index.d.mts) describes a read-only snapshot. Only [flight.mjs](flight.mjs) reads the simulator.
-- For independent rendering, import `createOsd` from `./osd/index.mjs` and call `createOsd()` or `createOsd(fontText)` with a custom MAX7456 font.
-- The [Betaflight App default font](https://github.com/betaflight/betaflight-app/blob/ff7d4a2feaed569b7784737f00d8049647a6304d/resources/osd/2/default.mcm) is embedded in the package under its [own license](FONT-LICENSE.txt).
-- The surface owns one transparent 360 × 288 HTML canvas with a 30 × 16 character grid. It starts detached. Desktop mounts that same element over the viewport with pointer events disabled. No HTML text or styling is needed for the image.
+- For independent rendering, import `createOsd` from `./osd/index.mjs` and call `createOsd()` or `createOsd(fontText)` with a custom MAX7456 or FBOSD_SMALL font.
+- All 11 [Betaflight App v2 font presets](https://github.com/betaflight/betaflight-app/tree/ff7d4a2feaed569b7784737f00d8049647a6304d/resources/osd/2) are embedded under the [font license](FONT-LICENSE.txt).
+- The surface owns one transparent HTML canvas. It defaults to 360 × 288 pixels on a 30 × 16 grid. Changing the font or grid can change the pixel dimensions. It starts detached. Desktop mounts that same element over the viewport with pointer events disabled. No HTML text or styling is needed for the image.
 - The canvas identity stays fixed. Read revision to skip unchanged frames. Missing telemetry clears the image. Release the surface only on host teardown.
 
 ## Quest integration
@@ -36,9 +36,9 @@ The camera must render the chosen layer. The adapter detaches the desktop canvas
 
 On a paused stock flight, the adapter adds its own **OSD Editor** button after Continue. The dialog moves the same canvas into a grid over a snapshot of the paused scene. Closing the dialog returns the canvas to flight. Entering immersive mode discards an uncommitted draft. Nothing is added to an active XR scene by the editor.
 
-The version 3 PAL layout has one position per field, three visibility flags and one active profile. Columns and rows start at zero. The desktop adapter loads the saved layout on mount and commits it to browser storage only after validation. An independent host can use surface.setLayout(layout) on a createOsd instance. A layout change redraws immediately even when the clock is stopped. The simulator adapter uses only public presentation calls and the existing session hook.
+The version 4 layout has one position per field per grid, three visibility flags and one active profile. Columns and rows start at zero. The desktop adapter loads the saved layout on mount and commits it to browser storage only after validation. An independent host can use surface.setLayout(layout) on a createOsd instance. A layout change redraws immediately even when the clock is stopped. The simulator adapter uses only public presentation calls and the existing session hook.
 
-On a fresh layout, profiles 1 and 3 show battery voltage, flight mode, throttle position and Timer 1 (simulator time). Select **Active profile → 2** and **Save layout** to enable all thirteen elements. Version 1 and 2 layouts retain every saved position and visibility flag. Added fields stay hidden in all three profiles until enabled. Export your layout before using Reset if you want to keep your placements.
+On a fresh layout, profiles 1 and 3 show battery voltage, flight mode, throttle position and Timer 1 (simulator time). Select **Active profile → 2** and **Save layout** to enable all thirteen elements. Layouts from versions 1–3 retain saved positions, visibility and any timer and alarm settings. Added fields stay hidden in all three profiles until enabled. Export your layout before using Reset if you want to keep your placements.
 
 | Additional field | Simulator source |
 | --- | --- |
@@ -50,6 +50,22 @@ On a fresh layout, profiles 1 and 3 show battery voltage, flight mode, throttle 
 | mAh drawn | Current life’s reported consumption |
 | Timer 2 | Current life’s accumulated armed time by default |
 | Warnings | OVER CAP while armed at or above the capacity alarm |
+
+## Display
+
+Open **Pause → OSD Editor → Display**. Select a format and a font, then choose **Save layout**. The desktop viewport and the headset texture use the same image. HD selects a larger character grid and still uses the chosen bitmap font.
+
+| Format | Character grid | Standard canvas | FB Small One canvas |
+| --- | --- | --- | --- |
+| Auto or PAL | 30 × 16 | 360 × 288 | 240 × 192 |
+| NTSC | 30 × 13 | 360 × 234 | 240 × 156 |
+| HD | 53 × 20 | 636 × 360 | 424 × 240 |
+
+Auto uses PAL because the simulator has no device video negotiation. Positions adapt to a new grid the first time you select it. After that, each grid restores its saved positions. Profile visibility, units, timers and alarms are shared. A wider timer moves left if necessary.
+
+**Browse 256 glyphs** opens the font catalogue. Click a tile or move with the arrow keys to inspect the glyph, hexadecimal address and dimensions. Escape returns to the flight preview. FB Small One follows the Configurator’s 8 × 12 preview cells, including clipping wide symbols. The catalogue displays its logo tiles at 12 × 18.
+
+**Load .mcm** accepts a complete MAX7456 or FBOSD_SMALL file. Imported fonts stay in the browser and travel with the layout JSON while selected. **Export .mcm** downloads the selected font. The editor has no device upload step.
 
 ## Settings
 
