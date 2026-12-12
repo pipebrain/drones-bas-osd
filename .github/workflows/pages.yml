@@ -79,9 +79,14 @@ jobs:
   verify-live:
     runs-on: ubuntu-24.04
     needs: deploy
-    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [editor, upstream]
+    timeout-minutes: 8
     env:
-      FLIGHT_URL: https://pipebrain.github.io/drones-bas-osd/fly/?scene=39e63ce9&nowarn=1&set.input.howToFly=false
+      LIVE_SMOKE: '1'
+      FLIGHT_URL: https://pipebrain.github.io/drones-bas-osd/fly/?scene=39e63ce9&nowarn=1&set.input.howToFly=false&set.display.quality=0&budget=1&drawing=sorted
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -89,5 +94,4 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npx playwright install chromium
-      - run: npm run test:editor
-      - run: npm run test:upstream
+      - run: npm run test:${{ matrix.check }}
