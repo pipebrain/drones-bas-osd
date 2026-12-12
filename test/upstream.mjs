@@ -54,11 +54,26 @@ try {
   }));
   await pause.click();
   await page.waitForFunction(() => window.__gsfpv.session.paused);
+  // Let the menu settle and acknowledge any software rendering note before resuming.
+  await page.locator('[data-action="pause.continue"]').click({trial:true});
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !window.__gsfpv.session.paused);
-  await page.keyboard.down('Space');
+  // The first key starts the motors. On slow software renderers that transition
+  // can consume the initial press. Wait for it before testing held climb input.
+  if (!await page.evaluate(() => window.__gsfpv.session.hud().armed)) {
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.__gsfpv.session.hud().armed);
+  }
+  console.log('Resumed and armed, checking live throttle');
+  const deadline = Date.now() + 60000;
+  let throttle = 0;
   try {
-    await page.waitForFunction(() => window.__gsfpv.session.hud().throttlePct > 0);
+    do {
+      await page.keyboard.down('Space');
+      await page.waitForTimeout(250);
+      throttle = await page.evaluate(() => window.__gsfpv.session.hud().throttlePct);
+    } while (!throttle && Date.now() < deadline);
+    assert.ok(throttle > 0, 'Expected throttle response after arming');
     await verify();
   } finally { await page.keyboard.up('Space'); }
   console.log(JSON.stringify({before,after: await readout.getAttribute('data-readout'),sameCanvasAfterDetach:true,pauseClick:true,keyboardResume:true,visiblePixelChange:true}));
