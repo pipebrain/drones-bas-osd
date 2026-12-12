@@ -8,7 +8,8 @@
     "test:upstream": "node test/upstream.mjs",
     "test:surface": "node test/surface.mjs",
     "test:editor": "node test/editor.mjs",
-    "test:reference": "node test/reference.mjs"
+    "test:reference": "node test/reference.mjs",
+    "test:package": "node test/package.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

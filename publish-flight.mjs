@@ -4,6 +4,7 @@ await mkdir('site', {recursive:true});
 for (const path of ['index.html', 'overlay.mjs', 'display.mjs', 'preview.mjs', 'instruments.mjs', 'assets', 'osd', 'osd.bundle', 'drones-bas-osd.zip']) {
   await cp(path, 'site/' + path, {recursive:true});
 }
+await cp('dist/osd.zip', 'site/osd.zip');
 await cp('stock/dist-stock', 'site/fly', {recursive:true, filter: path =>
   !path.endsWith('.map') && path !== 'stock/dist-stock/admin'
 });

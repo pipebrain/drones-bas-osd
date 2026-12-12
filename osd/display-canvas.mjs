@@ -49,7 +49,11 @@ export function createDisplay(canvas, columns, rows, fontSource) {
   return {
     get revision() { return revision; },
     accept(payload) {
-      if (disposed || !display.apply(payload)) return;
+      if (disposed) return;
+      // Compare the composed rows, so hidden telemetry and sub-digit changes
+      // never repaint or upload an identical texture.
+      if (payload[0] === 4 && display.pending.every((cell,i) => cell === display.visible[i])) return;
+      if (!display.apply(payload)) return;
       const blinking = display.visible.some(cell => cell & 256);
       if (blinking && timer === undefined) {
         timer = setInterval(() => { showBlink = !showBlink; paint(); }, 500);

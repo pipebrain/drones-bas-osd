@@ -20,10 +20,10 @@ export const markup = `
   </header>
   <main>
     <aside>
-      <div class="heading">Elements <span>Profiles</span></div>
+      <div class="heading">Elements (${fields.length}) <span>Profiles</span></div>
       <input id="search" type="search" placeholder="Search elements" aria-label="Search elements">
       <div class="row labels"><span>Visibility</span><span>1</span><span>2</span><span>3</span></div>
-      ${list}
+      <div id="elements">${list}</div>
       <p id="empty" hidden>No matching elements</p>
       <div class="heading position">Position <span id="selected"></span></div>
       <div class="coords">
@@ -92,13 +92,14 @@ button:not(:disabled):hover,select:hover {background:#394658}
 :focus-visible {outline:2px solid var(--gold);outline-offset:2px}
 #save,.profiles [aria-pressed=true] {background:var(--gold);color:#211b0d;border-color:var(--gold)}
 #save:hover,.profiles [aria-pressed=true]:hover {background:#ffd275}
-main {display:grid;grid-template-columns:298px minmax(0,1fr)}
+main {display:grid;grid-template-columns:318px minmax(0,1fr)}
 aside,section {padding:20px 22px}
 aside {border-right:1px solid var(--line)}
 .heading,.active,.caption {justify-content:space-between}
 .heading {font-size:15px;font-weight:650}
 .heading span {font-size:12px;font-weight:500;color:var(--muted)}
 #search {width:100%;margin:14px 0 8px;background:#0f151d}
+#elements {max-height:clamp(158px, 29vh, 272px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#657489 transparent}
 .row {display:grid;grid-template-columns:1fr repeat(3,31px);align-items:center;border-radius:6px}
 .labels {color:var(--muted);font-size:12px;padding:0 0 4px 9px}
 .labels span:not(:first-child) {text-align:center}

@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
-import { mkdir, copyFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdir, copyFile, rm } from 'node:fs/promises';
 const dir = 'dist/drones-bas-osd';
 await mkdir(dir, { recursive: true });
 await build({
@@ -10,3 +11,5 @@ await build({
 await copyFile('extension/manifest.json', dir + '/manifest.json');
 await copyFile('assets/LICENSE', dir + '/FONT-LICENSE.txt');
 await copyFile('README.md', dir + '/README.md');
+await rm('dist/osd.zip', {force:true});
+execFileSync('zip', ['-q','-X','-r','dist/osd.zip','osd','-x','*/.*']);

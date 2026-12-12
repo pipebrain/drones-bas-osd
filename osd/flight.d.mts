@@ -5,7 +5,7 @@ export interface FlightOsd extends OsdSurface {
   dispose(): void;
 }
 
-export function mountFlightOsd(fontSource: string): FlightOsd;
+export function mountFlightOsd(fontSource?: string): FlightOsd;
 
 declare global {
   interface Window { dronesBasOsd?: FlightOsd }

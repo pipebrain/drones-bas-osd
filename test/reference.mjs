@@ -29,10 +29,10 @@ const {code} = transformSync(`
 `, {loader: 'ts', format: 'esm'});
 const {reference, clampStringPreviewPosition} = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 const names = section(catalogue, 'OSD.constants.DISPLAY_FIELDS = [\n        F.RSSI_VALUE,', '];').match(/F\.\w+/g);
-const ids = section(header, '    OSD_RSSI_VALUE,', '    OSD_VTX_CHANNEL,').match(/OSD_\w+/g);
+const ids = section(header, '    OSD_RSSI_VALUE,', '    OSD_HOME_DIR,').match(/OSD_\w+/g);
 for (const f of fields) {
   assert.equal(names[f.index], 'F.' + f.id);
-  assert.equal(ids[f.index], 'OSD_' + ({TIMER_1:'ITEM_TIMER_1', THROTTLE_POSITION:'THROTTLE_POS'}[f.id] ?? f.id));
+  assert.equal(ids[f.index], 'OSD_' + ({TIMER_1:'ITEM_TIMER_1', TIMER_2:'ITEM_TIMER_2', THROTTLE_POSITION:'THROTTLE_POS'}[f.id] ?? f.id));
 }
 
 const dir = mkdtempSync(join(tmpdir(), 'layout-reference-'));
@@ -71,3 +71,107 @@ int main(void) {
 } finally {
   rmSync(dir,{recursive:true,force:true});
 }
+
+// Compare the bytes actually sent to DisplayPort against compiled upstream
+// formatters. Feed metric snapshots to their sensor inputs. Never ship the C.
+import { defaults } from '../osd/layout.mjs';
+import { drawInstruments } from '../osd/instruments.mjs';
+const elements = read(fw,'src/main/osd/osd_elements.c');
+const osd = read(fw,'src/main/osd/osd.c');
+const units = read(fw,'src/main/common/maths.h');
+const extract = (signature, source = elements) => section(source,signature,'\n}')+'\n}';
+const fixture = `
+#include <stdint.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include "drivers/osd_symbols.h"
+${units.match(/^#define CM_S_TO_(?:KM_H|MPH)\(.*$/gm).join('\n')}
+#define tfp_sprintf sprintf
+#define USE_BARO
+#define sensors(x) valid
+#define ARMING_FLAG(x) armed
+#define STATE(x) valid
+#define osdConfig() (&config)
+#define gpsConfig() (&config)
+#define getEstimatedAltitudeCm() cm
+#define getMAhDrawn() mah
+#define osdGetCapacityAlarm() 0
+typedef int osdElementType_e, osd_timer_precision_e, osd_timer_source_e;
+typedef uint64_t timeUs_t;
+enum { UNIT_METRIC, UNIT_IMPERIAL, UNIT_BRITISH };
+enum { OSD_ELEMENT_TYPE_1, OSD_ELEMENT_TYPE_2, OSD_ELEMENT_TYPE_3, OSD_ELEMENT_TYPE_4 };
+enum { OSD_TIMER_PREC_SECOND, OSD_TIMER_PREC_TENTHS, OSD_TIMER_PREC_HUNDREDTHS };
+enum { OSD_TIMER_SRC_ON, OSD_TIMER_SRC_TOTAL_ARMED, OSD_TIMER_SRC_LAST_ARMED,
+       OSD_TIMER_SRC_ON_OR_ARMED, OSD_TIMER_SRC_LAUNCH_TIME };
+enum { OSD_PITCH_ANGLE, OSD_ROLL_ANGLE, DISPLAYPORT_SEVERITY_CRITICAL };
+typedef struct { int item, type, attr; char buff[48]; } osdElementParms_t;
+static struct {int units, alt_alarm, gps_use_3d_speed;} config = {UNIT_METRIC,0,1};
+static struct {int speed3d,groundSpeed;} gpsSol;
+static struct {struct {int pitch, roll;} values;} attitude;
+static int armed, cm, mah, valid;
+${extract('int osdPrintFloat(char',osd)}
+${extract('float osdGetMetersToSelectedUnit(')}
+${extract('char osdGetMetersToSelectedUnitSymbol(')}
+${extract('int32_t osdGetSpeedToSelectedUnit(')}
+${extract('char osdGetSpeedToSelectedUnitSymbol(')}
+${extract('static void osdFormatAltitudeString(')}
+${extract('void osdFormatTime(')}
+${extract('static char osdGetTimerSymbol(')}
+${['Altitude','GpsSpeed','AngleRollPitch','Disarmed','MahDrawn','Crosshairs']
+  .map(name=>extract('static void osdElement'+name+'(')).join('\n')}
+static void emit(osdElementParms_t *el) {
+  for (unsigned char *p=(unsigned char *)el->buff; *p; ++p) printf("%02x",*p);
+  putchar('|');
+  memset(el,0,sizeof *el);
+}
+int main(void) {
+  int sec;
+  while(scanf("%d%d%d%d%d%d%d%d",&cm,&gpsSol.speed3d,&attitude.values.pitch,
+     &attitude.values.roll,&mah,&sec,&armed,&valid)==8) {
+    osdElementParms_t el = {0};
+    osdElementAltitude(&el); emit(&el);
+    osdElementGpsSpeed(&el); emit(&el);
+    el.item=OSD_PITCH_ANGLE; osdElementAngleRollPitch(&el); emit(&el);
+    el.item=OSD_ROLL_ANGLE; osdElementAngleRollPitch(&el); emit(&el);
+    osdElementDisarmed(&el); emit(&el);
+    osdElementMahDrawn(&el); emit(&el);
+    osdElementCrosshairs(&el); emit(&el);
+    el.buff[0]=osdGetTimerSymbol(OSD_TIMER_SRC_TOTAL_ARMED);
+    osdFormatTime(el.buff+1,OSD_TIMER_PREC_SECOND,sec*1000000ULL); emit(&el);
+    putchar('\\n');
+  }
+}`;
+assert.match(osd,/OSD_TIMER\(OSD_TIMER_SRC_TOTAL_ARMED, OSD_TIMER_PREC_SECOND,/);
+const temp = mkdtempSync(join(tmpdir(),'glyph-check-'));
+try {
+  const program = join(temp,'glyphs');
+  execFileSync('cc',['-I',join(fw,'src/main'),'-x','c','-','-o',program,'-lm'],{input:fixture});
+  const samples = Array.from({length:257},(_,i)=>[
+    i === 0 ? 0 : (i-125)*35, i*31, (i*13)%1801-900, (i*23)%3601-1800,
+    i*23, i*29, i%2, Number(i!==256)
+  ]);
+  const expected = execFileSync(program,[],{
+    input:samples.map(s=>s.join(' ')).join('\n'),encoding:'utf8'
+  }).trim().split('\n');
+  const layout = defaults();
+  layout.activeProfile=2;
+  const instruments = ['ALTITUDE','GPS_SPEED','PITCH_ANGLE','ROLL_ANGLE','DISARMED',
+    'MAH_DRAWN','CROSSHAIRS','TIMER_2'];
+  for (const [i,[cm,speed,pitch,roll,usedMah,armedTimeS,armed,valid]] of samples.entries()) {
+    const rows = {};
+    drawInstruments({accept(bytes) {
+      if (bytes[0]===3) rows[[bytes[2],bytes[1]]] = Buffer.from(bytes.slice(4)).toString('hex');
+    }}, {volts:12.6,mode:'ANGLE',timeS:12,throttlePct:0,usedMah,armedTimeS,armed:!!armed,
+      speedMps:valid ? speed/100 : undefined, altitudeM:valid ? cm/100 : undefined,
+      pitchDeg:pitch/10,rollDeg:roll/10},layout);
+    const actual = instruments.map(id=>{
+      const {x,y} = layout.elements[id];
+      return rows[[x,y]] ?? '';
+    });
+    assert.equal(actual.join('|')+'|',expected[i],'Glyph mismatch in sample '+i);
+  }
+  console.log({matches:samples.length*instruments.length, instruments});
+} finally { rmSync(temp,{recursive:true,force:true}); }

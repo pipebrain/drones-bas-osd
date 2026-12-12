@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { defaults, storageKey } from '../osd/layout.mjs';
+import { defaults, fields, storageKey } from '../osd/layout.mjs';
 
 const live = process.env.FLIGHT_URL;
 const smoke = live && process.env.LIVE_SMOKE === '1';
@@ -49,7 +49,8 @@ try {
     await page.route('https://editor.test/',route=>route.fulfill({contentType:'text/html',body:`
       <div class="pause-menu"><button data-action="pause.continue">Continue</button></div>
       <script>window.__gsfpv={status:'ready',controls:{flyingMode:()=> 'angle'},
-        session:{paused:true,runner:{},hud:()=>({volts:12.6,throttlePct:30,timeS:23})}};</script>
+        session:{paused:true,runner:{},stats:{life:()=>({usedMah:45,airtimeS:11})},
+          hud:()=>({volts:12.6,throttlePct:30,timeS:23,armed:false,altitude:7,speed:9,pitch:12,roll:-4})}};</script>
       <script src="/flight.js"></script>`}));
     await page.route('https://editor.test/flight.js',route=>route.fulfill({
       path:'dist/drones-bas-osd/instruments.js',contentType:'application/javascript'}));
@@ -106,6 +107,11 @@ try {
     assert.ok(await ink(1,1,6));
     await open();
     await editor.locator('#active').selectOption('2');
+    assert.equal(await editor.locator('[data-select]').count(),12);
+    for (const field of fields.filter(f=>!f.original)) {
+      const armed = field.id==='DISARMED' && await page.evaluate(()=>window.__gsfpv.session.hud().armed);
+      assert.equal(await ink(field.x,field.y,field.width),!armed,field.id);
+    }
     await editor.getByLabel('Flight mode profile 2').uncheck();
     await editor.locator('[data-select="MAIN_BATT_VOLTAGE"]').click();
     await page.keyboard.press('ArrowDown');

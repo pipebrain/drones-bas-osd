@@ -42,7 +42,10 @@ jobs:
           repository: betaflight/betaflight
           ref: e1187fde5e6404eada0e0538666d2ab79f600f56
           path: reference-fw
-          sparse-checkout: src/main/osd
+          sparse-checkout: |
+            src/main/osd
+            src/main/drivers
+            src/main/common
           persist-credentials: false
       - run: npm run test:reference -- reference-app reference-fw
       - name: Verify clean simulator branch and matching OSD source
@@ -55,6 +58,7 @@ jobs:
       - run: npx playwright install chromium
       - run: npm run test:surface
       - run: npm run test:editor
+      - run: npm run test:package
       - run: pnpm install --frozen-lockfile --filter @gsfpv/fly...
         working-directory: stock
       - run: pnpm --dir apps/fly build --base /drones-bas-osd/fly/ --outDir ../../dist-stock

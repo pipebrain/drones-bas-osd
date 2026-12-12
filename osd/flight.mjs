@@ -89,11 +89,21 @@ export function mountFlightOsd(fontSource) {
     const hud = host?.status === 'ready' && session?.runner ? session.hud() : null;
     let text;
     if (hud) {
+      // The stock HUD already accounts for replay and video delay. Per-life
+      // counters are live only, with no history to sample during replay.
+      const stats = session.replay ? undefined : session.stats?.life?.();
       text = osd.update({
         volts: hud.volts,
         mode: host.controls?.flyingMode?.()?.toUpperCase(),
         throttlePct: hud.throttlePct,
-        timeS: hud.timeS
+        timeS: hud.timeS,
+        altitudeM: hud.altitude,
+        speedMps: hud.speed,
+        rollDeg: hud.roll,
+        pitchDeg: hud.pitch,
+        armed: hud.armed,
+        usedMah: stats?.usedMah,
+        armedTimeS: stats?.airtimeS
       });
     } else osd.clear();
     if (text !== canvas.dataset.readout) {

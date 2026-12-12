@@ -58,10 +58,32 @@ test('reject invalid layouts and preserve validated snapshot isolation', () => {
   assert.equal(visibleFields(b,1).length,4);
   assert.equal(visibleFields(a,1).length,3);
   assert.throws(()=>validateLayout({...b,activeProfile:4}));
-  assert.throws(()=>validateLayout({...b,version:2}));
+  assert.throws(()=>validateLayout({...b,version:3}));
   for (const bad of [{x:25},{y:-1},{y:16},{x:1.5},{visible:[true,false,1]}]) {
     const layout = defaults();
     Object.assign(layout.elements.TIMER_1,bad);
     assert.throws(()=>validateLayout(layout));
   }
+});
+
+import { readFileSync } from 'node:fs';
+import { defaultFont } from './osd/default-font.mjs';
+
+test('embedded font exactly reproduces the reference text', () => {
+  assert.equal(defaultFont(),readFileSync('assets/default.mcm','utf8').trim());
+});
+
+test('legacy profiles upgrade without adding visible fields or moving existing ones', () => {
+  const layout = defaults();
+  assert.deepEqual([1,2,3].map(n=>visibleFields(layout,n).length), [4,12,4]);
+  const legacy = {...layout, version:1, activeProfile:2, elements:{}};
+  for (const {id} of visibleFields(layout,1)) legacy.elements[id] = layout.elements[id];
+  legacy.elements.TIMER_1 = {x:7,y:8,visible:[true,false,true]};
+  const upgraded = validateLayout(legacy);
+  assert.equal(upgraded.version,2);
+  assert.equal(upgraded.activeProfile,2);
+  assert.deepEqual(upgraded.elements.TIMER_1,legacy.elements.TIMER_1);
+  assert.deepEqual([1,2,3].map(n=>visibleFields(upgraded,n).length), [4,3,4]);
+  delete legacy.elements.FLYMODE;
+  assert.throws(()=>validateLayout(legacy));
 });
