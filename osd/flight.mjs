@@ -1,4 +1,23 @@
 import { createOsd } from './index.mjs';
+import { loadLayout } from './layout.mjs';
+import { openEditor } from './editor/editor.mjs';
+
+// Read one frame while the simulator's render buffer is valid.
+function captureFrame(session, show) {
+  const view = document.querySelector('#view');
+  const renderer = session.renderer;
+  if (!view || !renderer?.app?.once || !renderer.renderOnce) return;
+  const copy = () => {
+    try { show(view.toDataURL('image/jpeg', 0.9)); }
+    catch { /* Cross-origin content can prevent snapshots. Keep the neutral grid. */ }
+  };
+  try {
+    renderer.app.once('frameend', copy);
+    renderer.renderOnce();
+  } catch {
+    renderer.app.off('frameend', copy);
+  }
+}
 
 // The only module that knows about the upstream simulator or desktop layout.
 export function mountFlightOsd(fontSource) {
@@ -13,9 +32,49 @@ export function mountFlightOsd(fontSource) {
     zIndex: '2147483647', background: 'transparent'
   });
 
+  let {layout, warning} = loadLayout();
+  osd.setLayout(layout);
+  let launcher, cancelEditor;
   let immersive = false;
   let disposed = false;
+  function syncEditor(session) {
+    const paused = !disposed && !immersive && session?.paused && canvas.dataset.readout;
+    if (!paused) {
+      cancelEditor?.();
+      launcher?.remove();
+      launcher = undefined;
+      return;
+    }
+    if (cancelEditor || launcher?.isConnected) return;
+    const resume = document.querySelector('.pause-menu [data-action="pause.continue"]');
+    if (!resume) return;
+    launcher = document.createElement('button');
+    launcher.type = 'button';
+    launcher.className = 'btn block';
+    launcher.id = 'drones-bas-osd-edit';
+    launcher.textContent = 'OSD Editor';
+    launcher.onclick = () => {
+      if (cancelEditor || !session.paused || immersive || disposed) return;
+      cancelEditor = openEditor({
+        osd, layout, warning,
+        capture: show => captureFrame(session, show),
+        finish(saved) {
+          cancelEditor = undefined;
+          if (saved) {
+            layout = saved;
+            warning = undefined;
+          }
+          osd.setLayout(layout);
+          present();
+          launcher?.focus({preventScroll:true});
+        }
+      });
+    };
+    resume.after(launcher);
+  }
+
   function present() {
+    if (cancelEditor) return;
     if (disposed || immersive || !canvas.dataset.readout) {
       if (canvas.parentNode) canvas.remove();
       return;
@@ -41,6 +100,7 @@ export function mountFlightOsd(fontSource) {
       if (text) canvas.dataset.readout = text;
       else delete canvas.dataset.readout;
     }
+    syncEditor(session);
     present();
   }
 
@@ -52,11 +112,13 @@ export function mountFlightOsd(fontSource) {
     get revision() { return osd.revision; },
     setImmersive(active) {
       immersive = active;
+      syncEditor(window.__gsfpv?.session);
       present();
     },
     dispose() {
       if (disposed) return;
       disposed = true;
+      syncEditor();
       clearInterval(interval);
       document.removeEventListener('fullscreenchange', present);
       canvas.remove();

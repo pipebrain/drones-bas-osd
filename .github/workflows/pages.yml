@@ -27,6 +27,24 @@ jobs:
         with:
           package_json_file: stock/package.json
       - run: npm ci && npm test && npm run build:extension
+      - uses: actions/checkout@v4
+        with:
+          repository: betaflight/betaflight-app
+          ref: ff7d4a2feaed569b7784737f00d8049647a6304d
+          path: reference-app
+          sparse-checkout: |
+            src/stores
+            src/composables
+            src/components/tabs/osd
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: betaflight/betaflight
+          ref: e1187fde5e6404eada0e0538666d2ab79f600f56
+          path: reference-fw
+          sparse-checkout: src/main/osd
+          persist-credentials: false
+      - run: npm run test:reference -- reference-app reference-fw
       - name: Verify clean simulator branch and matching OSD source
         run: |
           git -C stock bundle verify ../osd.bundle
@@ -36,6 +54,7 @@ jobs:
           test "$(git rev-parse HEAD:osd)" = "$(git -C stock rev-parse FETCH_HEAD:osd)"
       - run: npx playwright install --with-deps chromium
       - run: npm run test:surface
+      - run: npm run test:editor
       - run: pnpm install --frozen-lockfile --filter @gsfpv/fly...
         working-directory: stock
       - run: pnpm --dir apps/fly build --base /drones-bas-osd/fly/ --outDir ../../dist-stock
@@ -57,3 +76,18 @@ jobs:
     steps:
       - id: publish
         uses: actions/deploy-pages@v4
+  verify-live:
+    runs-on: ubuntu-latest
+    needs: deploy
+    timeout-minutes: 10
+    env:
+      FLIGHT_URL: https://pipebrain.github.io/drones-bas-osd/fly/?scene=39e63ce9&nowarn=1&set.input.howToFly=false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:editor
+      - run: npm run test:upstream

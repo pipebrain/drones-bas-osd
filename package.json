@@ -6,7 +6,9 @@
     "test": "node --test display.test.mjs",
     "build:extension": "node extension/build.mjs",
     "test:upstream": "node test/upstream.mjs",
-    "test:surface": "node test/surface.mjs"
+    "test:surface": "node test/surface.mjs",
+    "test:editor": "node test/editor.mjs",
+    "test:reference": "node test/reference.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

@@ -6,6 +6,20 @@ A transparent, standalone browser OSD. [Open the animated preview](https://pipeb
 
 [Launch the stock simulator with the OSD](https://pipebrain.github.io/drones-bas-osd/fly/?scene=39e63ce9&nowarn=1&set.input.howToFly=false) and choose Keyboard or your controller. GitHub Actions builds [ShramkoGSFPV at the pinned revision](https://github.com/AndriiShramko/ShramkoGSFPV/tree/2c38ba59ee416c74f4e39e6b293d03721a937e9b) from source and adds the OSD script to the published HTML. Both scripts run in the same document. Stock flight loads the scan from its usual CDN. Upstream server-backed services are outside this static flight preview.
 
+## Edit the OSD
+
+1. Start a flight and choose **Pause → OSD Editor**.
+2. Drag an instrument in the paused FPV image or select it and use the arrow keys or X and Y fields. Grid and Safe area are editor guides.
+3. Tick profile columns 1–3 to choose where the instrument appears. All profiles share the instrument position. Preview switches only the view. Active profile selects the layout for flight.
+4. Choose **Save layout**, then **Continue**. Cancel or Escape discards the draft. Reset restores the original four placements in the draft. Undo and Redo work until the editor closes.
+5. Export or import a JSON layout to move between devices, browsers or hosts. Normal saves stay in browser storage on this origin. The standalone preview also reads the saved layout.
+
+### Reference checks
+
+We compare the four field IDs, 3,840 PAL coordinate and visibility combinations, and 9,600 drag placements against pinned [Betaflight App](https://github.com/betaflight/betaflight-app/tree/ff7d4a2feaed569b7784737f00d8049647a6304d) and [firmware](https://github.com/betaflight/betaflight/tree/e1187fde5e6404eada0e0538666d2ab79f600f56) sources. Run `npm run test:reference -- /path/to/betaflight-app /path/to/betaflight` with trusted checkouts at those revisions and a C compiler. The test runs upstream position packing and clamping functions and compiles the relevant firmware macros. No upstream program is bundled.
+
+Run `npm run test:editor` after building for browser checks. Set FLIGHT_URL to the public launch link to run the checks in the published flight, including reload. The editor uses the simulator's paused image and existing clock. Its controls are adapted for the browser. The battery icon is fixed, and the full OSD feature set and physical devices remain unverified.
+
 ## Shared desktop and Quest surface
 
 [Integration instructions](osd/README.md) cover the typed telemetry, single canvas and optional PlayCanvas adapter. The live flight exposes window.dronesBasOsd. Its canvas stays alive while detached. The VR host owns the session and passes its tracked head entity to attachOsdQuad. There is no headset launch button in stock flight.

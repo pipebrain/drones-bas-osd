@@ -25,3 +25,11 @@ session.addEventListener('end', () => binding.dispose(), { once: true });
 ```
 
 The camera must render the chosen layer. The adapter detaches the desktop canvas and restores it on disposal. Bind to the tracked head, never the stationary rig origin. Tune distance, width and height in headset. A custom XR compositor can instead call surface.setImmersive(true), bind surface.canvas, then call surface.setImmersive(false) on exit.
+
+## Desktop editor and saved layouts
+
+On a paused stock flight, the adapter adds its own **OSD Editor** button after Continue. The dialog moves the same canvas into a grid over a snapshot of the paused scene. Closing the dialog returns the canvas to flight. Entering immersive mode discards an uncommitted draft. Nothing is added to an active XR scene by the editor.
+
+The version 1 PAL layout has one position per field, three visibility flags and one active profile. Columns and rows start at zero. The desktop adapter loads the saved layout on mount and commits it to browser storage only after validation. An independent host can use surface.setLayout(layout) on a createOsd instance. A layout change redraws immediately even when the clock is stopped. The simulator adapter uses only public presentation calls and the existing session hook.
+
+The current four elements are battery voltage, flight mode, throttle position and Timer 1. This release covers character positions, visibility and editing. Battery state, timer source selection, alarms, further instruments, alternate grids and font selection are separate milestones. JSON exports are simulator layouts, with no flight-controller writes or firmware configuration included.

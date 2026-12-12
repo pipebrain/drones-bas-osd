@@ -7,7 +7,7 @@ const launch = process.env.FLIGHT_URL;
 const context = await chromium.launchPersistentContext('', {
   channel: 'chromium', executablePath: process.env.CHROMIUM_PATH || undefined,
   headless: true, viewport: { width: 1200, height: 800 },
-  args: launch ? ['--disable-extensions'] : ['--disable-extensions-except=' + extension, '--load-extension=' + extension]
+  args: launch ? ['--disable-extensions','--enable-unsafe-swiftshader'] : ['--disable-extensions-except=' + extension, '--load-extension=' + extension]
 });
 const page = await context.newPage();
 const readout = page.locator('#drones-bas-osd');
