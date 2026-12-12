@@ -58,21 +58,19 @@ try {
   await page.locator('[data-action="pause.continue"]').click({trial:true});
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !window.__gsfpv.session.paused);
-  // The first key starts the motors. On slow software renderers that transition
-  // can consume the initial press. Wait for it before testing held climb input.
-  if (!await page.evaluate(() => window.__gsfpv.session.hud().armed)) {
-    await page.keyboard.press('Space');
-    await page.waitForFunction(() => window.__gsfpv.session.hud().armed);
-  }
-  console.log('Resumed and armed, checking live throttle');
+  // Keep the climb key held across the motor-start transition, including
+  // native repeat events on very slow software-rendered frames.
+  let armed = false, throttle = 0;
   const deadline = Date.now() + 60000;
-  let throttle = 0;
   try {
     do {
       await page.keyboard.down('Space');
-      await page.waitForTimeout(250);
-      throttle = await page.evaluate(() => window.__gsfpv.session.hud().throttlePct);
-    } while (!throttle && Date.now() < deadline);
+      await page.waitForTimeout(150);
+      const sample = await page.evaluate(() => window.__gsfpv.session.hud());
+      armed ||= sample.armed;
+      throttle = sample.throttlePct;
+    } while ((!throttle || !armed) && Date.now() < deadline);
+    assert.ok(armed, 'Expected the flight to arm');
     assert.ok(throttle > 0, 'Expected throttle response after arming');
     await verify();
   } finally { await page.keyboard.up('Space'); }
